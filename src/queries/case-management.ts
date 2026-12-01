@@ -206,12 +206,12 @@ export function flowTrendBreakdownQuery(f: Filters, key: FlowKey): string {
 export type ScorecardLevel = "opco" | "agent" | "month";
 
 /**
- * Which grain the scorecard shows. The snapshot source drills OpCo → Managing
- * Agent → Month; the Fabric model has no agent dimension, so it drills
- * OpCo → Month.
+ * Which grain the scorecard shows. The live (selector) source drills OpCo →
+ * Managing Agent → Month; the legacy Fabric model has no agent dimension, so it
+ * drills OpCo → Month.
  */
 export function scorecardLevel(f: Filters): ScorecardLevel {
-    if (DATA_SOURCE === "snapshot") {
+    if (DATA_SOURCE !== "fabric") {
         if (f.agent != null) return "month";
         if (f.opco != null) return "agent";
         return "opco";

@@ -138,10 +138,10 @@ export function Dashboard() {
     //  • entity: one line per child element — OpCos at the Odevo level, managing
     //    agents at the OpCo level. Not at the agent level, nor at the OpCo level
     //    under Fabric (no managing-agent dim).
-    //  • source: one line per consolidated Case Source (snapshot only, whenever an
-    //    OpCo is selected; R&R has no split → a single "All" line).
+    //  • source: one line per consolidated Case Source (selector/live path only,
+    //    whenever an OpCo is selected; R&R has no split → a single "All" line).
     const breakdownNoun: string | null =
-        DATA_SOURCE === "snapshot"
+        DATA_SOURCE !== "fabric"
             ? filters.agent
                 ? null
                 : filters.opco
@@ -152,8 +152,8 @@ export function Dashboard() {
               : "OpCo";
     const entityAvailable =
         breakdownNoun != null &&
-        (DATA_SOURCE === "snapshot" ? (filters.opco ? opcoAgentCount > 1 : true) : true);
-    const sourceAvailable = DATA_SOURCE === "snapshot" && !!filters.opco;
+        (DATA_SOURCE !== "fabric" ? (filters.opco ? opcoAgentCount > 1 : true) : true);
+    const sourceAvailable = DATA_SOURCE !== "fabric" && !!filters.opco;
     // Reset to Combined whenever the active breakdown stops being available.
     useEffect(() => {
         if (breakdownMode === "entity" && !entityAvailable) setBreakdownMode("combined");
@@ -658,7 +658,6 @@ export function Dashboard() {
                         </h1>
                         <p className="text-200 leading-200 text-muted-foreground">
                             Case management performance
-                            {DATA_SOURCE === "snapshot" ? " · snapshot data" : ""}
                             {scopeLabel ? ` · ${scopeLabel}` : ""}
                         </p>
                     </div>

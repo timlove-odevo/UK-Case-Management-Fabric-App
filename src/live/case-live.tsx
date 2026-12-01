@@ -22,7 +22,7 @@ import { Loader2 } from "lucide-react";
 import type { QueryTable } from "@microsoft/fabric-app-data";
 import { useSemanticModelQuery } from "@/hooks/use-semantic-model-query";
 import { isMockMode } from "@/mock/config";
-import { SNAPSHOT_ROWS, SOURCE_TOTAL, type SnapshotRow } from "@/snapshot/rows";
+import { SOURCE_TOTAL, type SnapshotRow } from "@/snapshot/rows";
 import { setActiveRows } from "@/snapshot/selectors";
 import { ErrorState } from "@/components/ui";
 
@@ -130,7 +130,9 @@ export function useLiveCaseRows(): LiveRows {
     const rnr = useSemanticModelQuery({ connection: "casemgt", query: mock ? "" : RNR_DUMP });
 
     return useMemo<LiveRows>(() => {
-        if (mock) return { rows: SNAPSHOT_ROWS, isLoading: false, error: undefined };
+        // No bundled data: the mock preview renders the Ticket tab with empty
+        // selectors (there is nothing to fall back to now the snapshot is gone).
+        if (mock) return { rows: [], isLoading: false, error: undefined };
 
         const err =
             (dwellant.data?.status === "error" ? new Error(dwellant.data.error.message) : dwellant.error) ??

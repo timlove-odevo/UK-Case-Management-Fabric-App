@@ -1,11 +1,12 @@
 //-----------------------------------------------------------------------
 // Data-source facade. Each hook returns the same { data, isLoading, error }
 // shape regardless of DATA_SOURCE:
-//   - "fabric":   runs the DAX query/parse over the semantic model (useDax).
-//   - "snapshot": computes from the embedded Excel snapshot (selectors).
+//   - "fabric": runs the DAX query/parse over the semantic model (useDax).
+//   - "live":   computes from the selectors, backed by rows the live layer
+//               fetches from the semantic models and installs via setActiveRows.
 //
-// Hooks are called unconditionally; in snapshot mode the Fabric query is ""
-// so useDax never touches Fabric. Flip DATA_SOURCE to revert.
+// Hooks are called unconditionally; in the live/selector path the Fabric query
+// passed to useDax is "" so useDax never touches Fabric directly.
 //-----------------------------------------------------------------------
 
 import { useMemo } from "react";
@@ -24,8 +25,8 @@ import type {
     TrendPoint,
 } from "@/queries/case-management";
 
-// "snapshot" and "live" both compute through the selectors (live just swaps the
-// backing rows via setActiveRows); only "fabric" uses the legacy DAX path.
+// The live path computes through the selectors (rows are installed via
+// setActiveRows); only the legacy "fabric" path uses direct DAX.
 const SNAP = DATA_SOURCE !== "fabric";
 
 function wrap<T>(data: T | undefined): DaxResult<T> {

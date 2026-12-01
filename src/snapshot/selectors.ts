@@ -11,7 +11,7 @@
 // Hierarchy: OpCo → Managing Agent → Month.
 //-----------------------------------------------------------------------
 
-import { SNAPSHOT_ROWS, SOURCE_TOTAL, type SnapshotRow } from "@/snapshot/rows";
+import { SOURCE_TOTAL, type SnapshotRow } from "@/snapshot/rows";
 import { AGENT_OPCO, OPCOS } from "@/snapshot/mapping";
 import {
     type BreakdownSeries,
@@ -32,7 +32,9 @@ const KPI_IDS = [1, 2, 3, 4, 5];
 // layer swaps in rows fetched from the model(s) via setActiveRows() before the
 // dashboard renders. Everything below is derived from ACTIVE_ROWS and rebuilt
 // whenever the rows change.
-let ACTIVE_ROWS: SnapshotRow[] = SNAPSHOT_ROWS;
+// Starts empty; the live layer installs rows fetched from the model(s) via
+// setActiveRows() before the dashboard renders.
+let ACTIVE_ROWS: SnapshotRow[] = [];
 
 /** An OpCo for a row: explicit (live rows carry it) else via the agent bridge. */
 const rowOpco = (r: SnapshotRow): string => r.opco ?? AGENT_OPCO[r.agent] ?? "";
@@ -364,7 +366,7 @@ export function sourcesForOpco(opco: string | null): string[] {
     if (!opco) return [...SOURCES];
     const agents = new Set(AGENTS_BY_OPCO[opco] ?? []);
     const set = new Set<string>();
-    for (const r of SNAPSHOT_ROWS) {
+    for (const r of ACTIVE_ROWS) {
         if (!agents.has(r.agent)) continue;
         const mapped = SOURCE_FILTER_MAP[r.source];
         if (mapped) set.add(mapped);
