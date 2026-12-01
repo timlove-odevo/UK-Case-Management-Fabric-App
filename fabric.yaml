@@ -1,0 +1,10 @@
+activeProfile: default
+profiles:
+  default:
+    semanticModels:
+      casemgt:
+        workspaceId: d3047548-0579-4fb9-824a-f939e44c373d
+        itemId: c31e4cdc-428e-465e-b5d6-aa8d2a2f4e85
+      dwellant:
+        workspaceId: d3047548-0579-4fb9-824a-f939e44c373d
+        itemId: 81b4b101-f486-4e8c-8bfe-6728883b3b89

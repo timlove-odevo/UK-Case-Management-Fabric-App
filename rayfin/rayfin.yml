@@ -1,0 +1,31 @@
+id: case-management-kpis
+name: Case Management KPIs
+version: 1.0.0
+services:
+  auth:
+    enabled: true
+    fabric:
+      enabled: true
+    allowedRedirectUris:
+      - http://localhost:5173
+      - https://tough-forge-8d5b21da3d-swedencentral.webapp.fabricapps.net
+  data:
+    enabled: false
+  storage:
+    enabled: false
+  staticHosting:
+    enabled: true
+    folder: dist
+    buildCommand: npm run build:fabric
+    indexDocument: index.html
+    assetAccess: protected
+  functions:
+    enabled: true
+    buildCommand: npm run build
+    auth:
+      type: application
+secrets:
+  - name: POSTHOG_API_KEY
+    description: "TODO: Add description for this secret"
+  - name: LOVABLE_API_KEY
+    description: "Vegner complaints Lovable public API key (sent as x-api-key header)"
