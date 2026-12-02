@@ -1,6 +1,27 @@
-import { UserDataFunctions, type RayfinContext } from "@microsoft/fabric-user-data-functions";
+import {
+    UserDataFunctions,
+    UserDataFunctionError,
+    UserThrownError,
+    type RayfinContext,
+} from "@microsoft/fabric-user-data-functions";
 
 const udf = new UserDataFunctions();
+
+/**
+ * Run a function body so any failure reaches the caller with its real message.
+ * The UDF runtime only forwards the message of a UserThrownError; a plain Error
+ * (or a fetch/JSON failure) is replaced by a generic "internal execution error".
+ */
+async function surfaceErrors<T>(label: string, body: () => Promise<T>): Promise<T> {
+    try {
+        return await body();
+    } catch (e) {
+        if (e instanceof UserDataFunctionError) throw e;
+        const msg = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+        console.error(`${label} failed:`, e);
+        throw new UserThrownError(`${label} failed — ${msg}`.slice(0, 2000));
+    }
+}
 
 const POSTHOG_QUERY_URL = "https://eu.posthog.com/api/projects/135596/query/";
 
@@ -133,7 +154,7 @@ export interface VegnerComplaintRow {
  */
 udf.func(
     "vegnerComplaints",
-    async (ctx: RayfinContext): Promise<VegnerComplaintRow[]> => {
+    async (ctx: RayfinContext): Promise<VegnerComplaintRow[]> => surfaceErrors("Lovable complaints query", async () => {
         const res = await fetch(LOVABLE_COMPLAINTS_URL, {
             headers: { "x-api-key": ctx.Secrets.LOVABLE_API_KEY },
         });
@@ -154,13 +175,13 @@ udf.func(
             teamType: String(r.team_type ?? ""),
             complaints: Number(r.complaints) || 0,
         }));
-    },
+    }),
     [],
 );
 
 udf.func(
     "caseAiStats",
-    async (ctx: RayfinContext): Promise<AiStatRow[]> => {
+    async (ctx: RayfinContext): Promise<AiStatRow[]> => surfaceErrors("PostHog query", async () => {
         const res = await fetch(POSTHOG_QUERY_URL, {
             method: "POST",
             headers: {
@@ -188,6 +209,6 @@ udf.func(
             rejected: Number(row[ri]) || 0,
             handled_cases: Number(row[hi]) || 0,
         }));
-    },
+    }),
     [],
 );
