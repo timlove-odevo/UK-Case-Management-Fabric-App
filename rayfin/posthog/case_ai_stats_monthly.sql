@@ -1,22 +1,3 @@
--- PostHog materialized view: case_ai_stats_monthly
---
--- Source of truth for the AI tab's numbers. Create it in PostHog (EU, project
--- 135596): SQL editor -> paste everything below this header -> Materialize ->
--- name it exactly `case_ai_stats_monthly` -> Save and materialize, with a
--- daily (or more frequent) refresh schedule.
---
--- Why a view: the PostHog query API caps execution at 10 s per query. This
--- query scans `events` four times over ~14 months, so it times out when run
--- live. The Rayfin function `caseAiStats` now just reads this view.
---
--- Model:
---   proposals  = case_agent.case_processed / case_skipped (actioned)
---   verdicts   = case_agent.feedback_received (explicit per-proposal + execution-
---                inherited, latest wins) -> accept / edit / reject
---   handled    = distinct cases the AI proposed on (Suggestion Rate numerator)
--- Monthly buckets, rolling 13 months (relative to the refresh time), UK domains
--- only. Combined with UNION ALL (not a FULL OUTER JOIN, which fills unmatched
--- Date with the 1970 default).
 WITH
 proposal_counts AS (
     SELECT domain, snapshot_id, action_type, count() AS n_proposals
@@ -93,7 +74,7 @@ handled AS (
       AND timestamp >= toStartOfMonth(now()) - INTERVAL 13 MONTH AND timestamp <= now()
     GROUP BY domain, month
 )
-SELECT domain, month,
+SELECT domain AS domain, month AS month,
        sum(accepted) AS accepted, sum(edited) AS edited, sum(rejected) AS rejected, sum(handled_cases) AS handled_cases
 FROM (SELECT domain, month, accepted, edited, rejected, 0 AS handled_cases FROM verdicts
       UNION ALL SELECT domain, month, 0 AS accepted, 0 AS edited, 0 AS rejected, handled_cases FROM handled)
