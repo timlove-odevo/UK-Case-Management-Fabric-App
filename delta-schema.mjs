@@ -1,29 +1,23 @@
 // Dev-only: read the opco_kpi Delta table schema from OneLake (_delta_log)
-// using the Azure CLI token cache. Reports the current column names.
-import { PublicClientApplication, LogLevel } from '@azure/msal-node';
-import { DataProtectionScope, PersistenceCreator, PersistenceCachePlugin } from '@azure/msal-node-extensions';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
+// using an Azure CLI token. Reports the current column names.
+// Needs `az login` first.
+import { execSync } from 'node:child_process';
 
 const WS = '5cd9c64a-1289-4030-8dba-0a5ba1838d7d';   // ODW UK - Dev (lakehouse workspace)
 const ITEM = 'e4f726b4-96cd-4a7e-a45b-c16a663b9ab1'; // LH_UK_Gold
-const AZ_CLIENT_ID = '04b07795-8ddb-461a-bbee-02f9e1bf7b46';
 const TENANT = '732d5009-e0ae-4ea2-87e6-9eaf7ddca52c';
-const SCOPE = 'https://storage.azure.com/.default';
+const RESOURCE = 'https://storage.azure.com';
 
-const persistence = await PersistenceCreator.createPersistence({
-  cachePath: join(homedir(), '.azure', 'msal_token_cache.bin'),
-  dataProtectionScope: DataProtectionScope.CurrentUser,
-  serviceName: 'azure-cli', accountName: 'msal', usePlaintextFileOnLinux: false,
-});
-const pca = new PublicClientApplication({
-  auth: { clientId: AZ_CLIENT_ID, authority: `https://login.microsoftonline.com/${TENANT}` },
-  cache: { cachePlugin: new PersistenceCachePlugin(persistence) },
-  system: { loggerOptions: { logLevel: LogLevel.Error, loggerCallback() {}, piiLoggingEnabled: false } },
-});
-const accounts = await pca.getTokenCache().getAllAccounts();
-const account = accounts.find((a) => a.username?.toLowerCase() === 'tim.love@odevo.com') || accounts[0];
-const { accessToken: token } = await pca.acquireTokenSilent({ account, scopes: [SCOPE] });
+let token;
+try {
+  token = execSync(
+    `az account get-access-token --resource ${RESOURCE} --tenant ${TENANT} --query accessToken -o tsv`,
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+  ).trim();
+} catch (e) {
+  console.error('Could not get a token from the Azure CLI — run `az login` first.\n', e.stderr?.toString() || e.message);
+  process.exit(2);
+}
 const h = { Authorization: `Bearer ${token}`, 'x-ms-version': '2021-08-06' };
 
 async function tryTable(tablePath) {

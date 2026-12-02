@@ -1,18 +1,14 @@
-// Dev-only DAX runner: reads the Azure CLI token cache (DPAPI), mints a
-// Power BI-scoped token via the Azure CLI public client, and runs a DAX
-// query against SM_Dwellant through the executeQueries REST API.
+// Dev-only DAX runner: gets a Power BI token from the Azure CLI
+// (`az account get-access-token`) and runs a DAX query against SM_Dwellant
+// through the executeQueries REST API. Needs `az login` first.
 // Usage: node dax-dev.mjs "EVALUATE ..."   |   node dax-dev.mjs --file q.dax
-import { PublicClientApplication, LogLevel } from '@azure/msal-node';
-import { DataProtectionScope, PersistenceCreator, PersistenceCachePlugin } from '@azure/msal-node-extensions';
+import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
 
-const AZ_CLIENT_ID = '04b07795-8ddb-461a-bbee-02f9e1bf7b46'; // Azure CLI public client
 const TENANT = '732d5009-e0ae-4ea2-87e6-9eaf7ddca52c';
-const WS = 'd3047548-0579-4fb9-824a-f939e44c373d';           // ODW UK - Power BI Dev
+const WS = 'd3047548-0579-4fb9-824a-f939e44c373d';           // ODW UK - Data Product Dev
 const DATASET = '81b4b101-f486-4e8c-8bfe-6728883b3b89';      // SM_Dwellant
-const POWERBI_SCOPE = 'https://analysis.windows.net/powerbi/api/.default';
+const POWERBI_RESOURCE = 'https://analysis.windows.net/powerbi/api';
 
 let dax;
 const fi = process.argv.indexOf('--file');
@@ -20,31 +16,15 @@ if (fi !== -1) dax = readFileSync(process.argv[fi + 1], 'utf8');
 else dax = process.argv[2];
 if (!dax) { console.error('No DAX provided'); process.exit(1); }
 
-const cachePath = join(homedir(), '.azure', 'msal_token_cache.bin');
-const persistence = await PersistenceCreator.createPersistence({
-  cachePath,
-  dataProtectionScope: DataProtectionScope.CurrentUser,
-  serviceName: 'azure-cli',
-  accountName: 'msal',
-  usePlaintextFileOnLinux: false,
-});
-const pca = new PublicClientApplication({
-  auth: { clientId: AZ_CLIENT_ID, authority: `https://login.microsoftonline.com/${TENANT}` },
-  cache: { cachePlugin: new PersistenceCachePlugin(persistence) },
-  system: { loggerOptions: { logLevel: LogLevel.Error, loggerCallback() {}, piiLoggingEnabled: false } },
-});
-
-const accounts = await pca.getTokenCache().getAllAccounts();
-if (!accounts.length) { console.error('No accounts in Azure CLI cache — run `az login` first.'); process.exit(2); }
-const account = accounts.find(a => a.username?.toLowerCase() === 'tim.love@odevo.com') || accounts[0];
-
 let token;
 try {
-  const r = await pca.acquireTokenSilent({ account, scopes: [POWERBI_SCOPE] });
-  token = r.accessToken;
+  token = execSync(
+    `az account get-access-token --resource ${POWERBI_RESOURCE} --tenant ${TENANT} --query accessToken -o tsv`,
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+  ).trim();
 } catch (e) {
-  console.error('SILENT_FAILED:', e.message);
-  process.exit(3);
+  console.error('Could not get a token from the Azure CLI — run `az login` first.\n', e.stderr?.toString() || e.message);
+  process.exit(2);
 }
 
 const url = `https://api.powerbi.com/v1.0/myorg/groups/${WS}/datasets/${DATASET}/executeQueries`;
