@@ -104,9 +104,9 @@ export function setActiveRows(rows: SnapshotRow[]): void {
 const SOURCE_FILTER_MAP: Record<string, string> = {
     Form: "Customer (portal)",
     WebUserInterface: "Customer (portal)",
-    InboundEmail: "Customer (email)",
-    "User-created Request": "Customer (email reply)",
-    EmailResponse: "Customer (email reply)",
+    InboundEmail: "Customer (mapped inboxes)",
+    "User-created Request": "Customer (notification reply)",
+    EmailResponse: "Customer (notification reply)",
     Phone: "Staff on behalf of customer (phone)",
     Email: "Staff on behalf of customer (email)",
     Letter: "Staff on behalf of customer (other)",
