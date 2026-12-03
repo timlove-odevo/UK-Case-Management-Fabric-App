@@ -33,10 +33,14 @@ function wrap<T>(data: T | undefined): DaxResult<T> {
     return { data, isLoading: false, error: undefined };
 }
 
+/**
+ * The signed-in viewer's UPN, from USERPRINCIPALNAME() evaluated as that viewer.
+ * Always queried, whatever DATA_SOURCE is: access (lib/access.ts) depends on it,
+ * so it must never fall back to a fixed identity. The ?mock preview gets a
+ * stand-in user from mock-dax.
+ */
 export function useUpn(): DaxResult<string | null> {
-    const fab = useDax(SNAP ? "" : q.upnQuery, q.parseUpn);
-    const data = useMemo(() => (SNAP ? snap.upn() : undefined), []);
-    return SNAP ? wrap(data) : fab;
+    return useDax(q.upnQuery, q.parseUpn);
 }
 
 export function useSummary(f: Filters): DaxResult<Map<number, number | null>> {

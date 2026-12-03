@@ -498,8 +498,3 @@ export function openedByAgentMonth(): Record<string, Record<string, number>> {
     }
     return out;
 }
-
-/** Fixed internal user → full access (snapshot has no real identity). */
-export function upn(): string {
-    return "tim.love@odevo.com";
-}
