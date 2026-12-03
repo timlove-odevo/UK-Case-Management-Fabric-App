@@ -4,7 +4,7 @@
 // ⚠️ This is a UI visibility control, not enforceable security. The app still
 // queries the model with the user's token + publishable key, so a technical
 // user could read other OpCos' data directly via the API. For true row-level
-// enforcement, use RLS on the SM_UK_CaseMgt semantic model. This simply scopes
+// enforcement, use RLS on the semantic models. This simply scopes
 // what the dashboard shows to a user's own OpCo.
 //-----------------------------------------------------------------------
 
@@ -12,23 +12,23 @@
 export const FULL_ACCESS_DOMAINS = ["odevo.com", "dwellant.com"];
 
 /**
- * Map an email domain → the OpCo(s) (opco_name) that domain may view.
+ * Map an email domain → the OpCo(s) that domain may view.
  * Keys MUST be lowercase. A domain may be scoped to more than one OpCo.
- *
- * The model currently holds data only for "Rendall & Rittner"; the other
- * OpCos are mapped ahead of their data landing, so those users see blanks.
+ * Values MUST be OpCo display names from OPCOS (mapping.ts) — the names the
+ * selectors and filters use ("R&R", "TPG"), not the raw model names
+ * ("Rendall & Rittner", "Trinity"), or the user's dashboard matches no data.
  *
  * Pinnacle merged into Premier (2026-11), so the former Pinnacle domain now
  * maps to Premier, and Pinnacle is dropped from OPCOS / AGENT_OPCO (mapping.ts).
  */
 export const OPCO_BY_DOMAIN: Record<string, string[]> = {
-    "rendallandrittner.co.uk": ["Rendall & Rittner"],
+    "rendallandrittner.co.uk": ["R&R"],
     "encoregroup.co.uk": ["Encore"],
     "premierestates.co.uk": ["Premier"],
     "pinnaclepm.co.uk": ["Premier"],
     "vegnergroup.com": ["Vegner"],
     "b-hivepropertysolutions.com": ["Vegner"],
-    "trinityestates.com": ["Trinity"],
+    "trinityestates.com": ["TPG"],
 };
 
 export type Access =
