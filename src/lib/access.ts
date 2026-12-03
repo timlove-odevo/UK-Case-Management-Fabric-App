@@ -29,6 +29,7 @@ export const OPCO_BY_DOMAIN: Record<string, string[]> = {
     "vegnergroup.com": ["Vegner"],
     "b-hivepropertysolutions.com": ["Vegner"],
     "trinityestates.com": ["TPG"],
+    "trinitypropertygroup.com": ["TPG"],
 };
 
 export type Access =
