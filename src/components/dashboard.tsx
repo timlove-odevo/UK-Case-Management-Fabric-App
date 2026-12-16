@@ -39,11 +39,18 @@ import { useLovableComplaints } from "@/lovable/complaints";
 import { AGENT_OPCO } from "@/snapshot/mapping";
 import type { ComplaintsMonthPart } from "@/snapshot/selectors";
 import { cn, formatMonth } from "@/lib/utils";
-import { KPIS, KPI_BY_ID, formatTarget } from "@/lib/kpi";
+import { KPIS, KPI_BY_ID, KPI1_90D, RES_90D_KPI_ID, formatTarget, type KpiMeta } from "@/lib/kpi";
 import { resolveAccess } from "@/lib/access";
 import { DATA_SOURCE } from "@/data-source";
 import * as q from "@/queries/case-management";
-import type { Filters, FlowKey, SeriesPoint, TrendPoint } from "@/queries/case-management";
+import type {
+    BreakdownTrend,
+    Filters,
+    FlowKey,
+    ScorecardRow,
+    SeriesPoint,
+    TrendPoint,
+} from "@/queries/case-management";
 import { FilterBar } from "@/components/filter-bar";
 import { KpiCards } from "@/components/kpi-cards";
 import { TrendChart } from "@/components/trend-chart";
@@ -61,6 +68,63 @@ type TrendMetric = { kind: "kpi"; kpiId: number } | { kind: "flow"; key: FlowKey
 /** The two top-level dashboard tabs. */
 type TabId = "data" | "ai";
 
+//----------------------------------------------------------------------------
+// Avg Resolution Days: "All" vs "90d raised". The selectors compute both (KPI 1
+// and RES_90D_KPI_ID); in 90d mode the 90-day values are swapped in under id 1,
+// so the card, YoY, trend, breakdowns and scorecards all follow one toggle.
+//----------------------------------------------------------------------------
+type ResMode = "all" | "90d";
+type Res<T> = { data: T | undefined; isLoading: boolean; error: Error | undefined };
+
+const swapKpiMap = (m: Map<number, number | null>) =>
+    new Map(m).set(1, m.get(RES_90D_KPI_ID) ?? null);
+const swapPoints = (pts: TrendPoint[]) =>
+    pts.filter((p) => p.kpiId !== 1).map((p) => (p.kpiId === RES_90D_KPI_ID ? { ...p, kpiId: 1 } : p));
+const swapBreakdown = (s: BreakdownTrend[]) => s.map((x) => ({ ...x, points: swapPoints(x.points) }));
+const swapRows = (rows: ScorecardRow[]) =>
+    rows.map((r) => ({ ...r, values: { ...r.values, 1: r.values[RES_90D_KPI_ID] ?? null } }));
+
+/** `res` with `swap` applied to its data when the 90d mode is on. */
+function useResSwap<T>(res: Res<T>, on: boolean, swap: (d: T) => T): Res<T> {
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return useMemo(() => (on && res.data !== undefined ? { ...res, data: swap(res.data) } : res), [res.data, res.isLoading, res.error, on]);
+}
+
+/** The All / 90d raised switch shown on the Avg Resolution Days card. */
+function ResModeToggle({ mode, onChange }: { mode: ResMode; onChange: (m: ResMode) => void }) {
+    const opts: { key: ResMode; label: string; title: string }[] = [
+        { key: "all", label: "All", title: "All cases closed in the period" },
+        { key: "90d", label: "90d raised", title: "Only cases raised in the last 90 days" },
+    ];
+    return (
+        <span
+            role="group"
+            aria-label="Resolution days basis"
+            className="inline-flex rounded-full border border-border bg-muted p-[2px]"
+            // Clicks here change the basis, not the selected card.
+            onClick={(e) => e.stopPropagation()}
+        >
+            {opts.map((o) => (
+                <button
+                    key={o.key}
+                    type="button"
+                    title={o.title}
+                    aria-pressed={mode === o.key}
+                    onClick={() => onChange(o.key)}
+                    className={cn(
+                        "rounded-full px-s py-[1px] text-100 font-medium transition-colors",
+                        mode === o.key
+                            ? "bg-card text-foreground shadow-sm"
+                            : "text-muted-foreground hover:text-foreground",
+                    )}
+                >
+                    {o.label}
+                </button>
+            ))}
+        </span>
+    );
+}
+
 export function Dashboard() {
     const { isDark, toggleTheme } = useAppTheme();
     const [filters, setFilters] = useState<Filters>(q.EMPTY_FILTERS);
@@ -68,6 +132,14 @@ export function Dashboard() {
     const [breakdownMode, setBreakdownMode] = useState<"combined" | "entity" | "source">("combined");
     const [tab, setTab] = useState<TabId>("data");
     const [aiLoading, setAiLoading] = useState(false);
+    const [resMode, setResMode] = useState<ResMode>("all");
+    const res90 = resMode === "90d";
+    /** KPI metadata as currently displayed (Avg Resolution Days follows the toggle). */
+    const metaFor = (id: number): KpiMeta => (id === 1 && res90 ? KPI1_90D : KPI_BY_ID[id]);
+    const kpiMetaOverrides = useMemo(
+        () => (res90 ? new Map<number, KpiMeta>([[1, KPI1_90D]]) : undefined),
+        [res90],
+    );
     const selectedKpiId = metric.kind === "kpi" ? metric.kpiId : -1;
     const selectedFlowKey = metric.kind === "flow" ? metric.key : null;
 
@@ -87,21 +159,25 @@ export function Dashboard() {
         }
     }, [allowedOpcos, filters.opco]);
 
-    const summary = useSummary(filters);
+    const summary = useResSwap(useSummary(filters), res90, swapKpiMap);
     // YoY: 3-month value ending at the selected month vs the same window a year ago.
     // Returns null when there's no genuine prior-year window (yoyByKpi built below,
     // after the Lovable adjustment, so Complaints YoY can use the merged figure).
-    const current3mo = useRolling3mo(filters, 0);
-    const prior3mo = useRolling3mo(filters, 12);
+    const current3mo = useResSwap(useRolling3mo(filters, 0), res90, swapKpiMap);
+    const prior3mo = useResSwap(useRolling3mo(filters, 12), res90, swapKpiMap);
     // Complaints (KPI 2) YoY windows — adjusted with Lovable like the card/graphs.
     const complaints3moCur = useComplaintsParts3mo(tab === "data" ? filters : null, 0);
     const complaints3moPrior = useComplaintsParts3mo(tab === "data" ? filters : null, 12);
 
-    const trend = useTrend(filters);
-    const scorecard = useScorecard(filters);
+    const trend = useResSwap(useTrend(filters), res90, swapPoints);
+    const scorecard = useResSwap(useScorecard(filters), res90, swapRows);
     // Second scorecard shown at the OpCo level: the KPIs broken down by Case Source.
     const atOpcoLevel = !!filters.opco && !filters.agent;
-    const sourceScorecard = useScorecardBySource(tab === "data" && atOpcoLevel ? filters : null);
+    const sourceScorecard = useResSwap(
+        useScorecardBySource(tab === "data" && atOpcoLevel ? filters : null),
+        res90,
+        swapRows,
+    );
     const options = useOptions();
     const months = useMonths();
     const sources = useSources(filters.opco);
@@ -130,7 +206,7 @@ export function Dashboard() {
     }, [filters.agent, filters.opco, filters.month, filters.source, opcoAgentCount]);
     const hasParent = parent != null;
 
-    const comparison = useTrend(parent ? parent.filters : null);
+    const comparison = useResSwap(useTrend(parent ? parent.filters : null), res90, swapPoints);
     const flowTrend = useFlowTrend(selectedFlowKey ? filters : null, selectedFlowKey);
     const flowComparison = useFlowTrend(selectedFlowKey && parent ? parent.filters : null, selectedFlowKey);
 
@@ -170,9 +246,13 @@ export function Dashboard() {
         [entityAvailable, sourceAvailable, breakdownNoun],
     );
 
-    const trendBreakdown = useTrendBreakdown(entityActive ? filters : null);
+    const trendBreakdown = useResSwap(useTrendBreakdown(entityActive ? filters : null), res90, swapBreakdown);
     const flowBreakdown = useFlowTrendBreakdown(entityActive && selectedFlowKey ? filters : null, selectedFlowKey);
-    const trendBreakdownSrc = useTrendBreakdownBySource(sourceActive ? filters : null);
+    const trendBreakdownSrc = useResSwap(
+        useTrendBreakdownBySource(sourceActive ? filters : null),
+        res90,
+        swapBreakdown,
+    );
     const flowBreakdownSrc = useFlowTrendBreakdownBySource(
         sourceActive && selectedFlowKey ? filters : null,
         selectedFlowKey,
@@ -237,10 +317,10 @@ export function Dashboard() {
     const trendView =
         metric.kind === "kpi"
             ? {
-                  title: KPI_BY_ID[metric.kpiId].name,
-                  valueFormat: KPI_BY_ID[metric.kpiId].format,
-                  target: KPI_BY_ID[metric.kpiId].target as number | null,
-                  targetText: formatTarget(KPI_BY_ID[metric.kpiId]) as string | null,
+                  title: metaFor(metric.kpiId).name,
+                  valueFormat: metaFor(metric.kpiId).format,
+                  target: metaFor(metric.kpiId).target as number | null,
+                  targetText: formatTarget(metaFor(metric.kpiId)) as string | null,
                   points: trend.data ? filterKpi(trend.data, metric.kpiId) : undefined,
                   comparisonPoints: hasParent ? filterKpi(comparison.data, metric.kpiId) : undefined,
                   isLoading: trend.isLoading,
@@ -310,18 +390,20 @@ export function Dashboard() {
 
     // Card footnotes. At the Odevo (All OpCos) level the Complaints figure covers
     // only the OpCos tracking complaints (R&R + Vegner), and the 90d-raised
-    // resolution figure only the Dwellant OpCos (SM_UK_CaseMgt has no 90d column).
-    const kpiNotes =
-        tab !== "data"
-            ? undefined
-            : !filters.opco && !filters.agent
-              ? new Map<number, string>([
-                    [2, "All-OpCos figure covers R&R + Vegner only — other OpCos not yet tracking complaints."],
-                    [6, "All-OpCos figure covers the Dwellant OpCos only — not available for R&R."],
-                ])
-              : filters.opco === "R&R"
-                ? new Map<number, string>([[6, "Not available for R&R — Dynamics has no 90-day figure."]])
-                : undefined;
+    // resolution figure (Avg Resolution card in 90d mode) only the Dwellant OpCos
+    // (SM_UK_CaseMgt has no 90d column).
+    const kpiNotes = (() => {
+        if (tab !== "data") return undefined;
+        const m = new Map<number, string>();
+        if (!filters.opco && !filters.agent) {
+            m.set(2, "All-OpCos figure covers R&R + Vegner only — other OpCos not yet tracking complaints.");
+            if (res90) m.set(1, "90d figure covers the Dwellant OpCos only — not available for R&R.");
+        } else if (res90 && filters.opco === "R&R") {
+            m.set(1, "Not available for R&R — Dynamics has no 90-day figure.");
+        }
+        return m.size ? m : undefined;
+    })();
+    const kpiControls = new Map([[1, <ResModeToggle key="res" mode={resMode} onChange={setResMode} />]]);
 
     // Override the scorecard's Complaints column (id 2) for Vegner rows with the
     // Lovable figure ÷ snapshot opened, so the managing-agent breakdown matches
@@ -502,6 +584,8 @@ export function Dashboard() {
                     valueOverrides={complaintsOverride}
                     seriesOverrides={kpiSeriesOverrides}
                     notes={kpiNotes}
+                    metaOverrides={kpiMetaOverrides}
+                    controls={kpiControls}
                 />
 
                 <TrendChart
@@ -527,6 +611,7 @@ export function Dashboard() {
                 />
 
                 <Scorecard
+                    kpiOverrides={kpiMetaOverrides}
                     rows={scorecardRows}
                     entityLabel={
                         level === "opco" ? "OpCo" : level === "agent" ? "Managing Agent" : "Month"
@@ -582,7 +667,7 @@ export function Dashboard() {
                               : metric.key
                     }
                     sortDirection={
-                        metric.kind === "kpi" && KPI_BY_ID[metric.kpiId].lowerIsBetter ? "asc" : "desc"
+                        metric.kind === "kpi" && metaFor(metric.kpiId).lowerIsBetter ? "asc" : "desc"
                     }
                     isLoading={scorecard.isLoading}
                     error={scorecard.error}
@@ -592,6 +677,7 @@ export function Dashboard() {
                     R&R has no source split, so it shows a single "All" row for now. */}
                 {atOpcoLevel ? (
                     <Scorecard
+                        kpiOverrides={kpiMetaOverrides}
                         rows={sourceScorecard.data}
                         entityLabel="Case Source"
                         title={`Case sources · ${filters.opco}`}
@@ -794,8 +880,8 @@ function ComingSoonBody() {
 function LoadingBody() {
     return (
         <div className="flex flex-col gap-xl">
-            <div className="grid grid-cols-1 gap-l sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
-                {Array.from({ length: 6 }).map((_, i) => (
+            <div className="grid grid-cols-1 gap-l sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+                {Array.from({ length: 5 }).map((_, i) => (
                     <Skeleton key={i} className="h-[132px] w-full" />
                 ))}
             </div>

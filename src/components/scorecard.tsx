@@ -16,7 +16,7 @@ import type { DataTable, InteractionEvent } from "@microsoft/fabric-visuals-core
 import { cn } from "@/lib/utils";
 import { downloadTableCsv } from "@/lib/export";
 import { ExcelIcon } from "@/components/excel-icon";
-import { KPIS, KPI_BY_ID, formatKpiValue, ragStatus, RAG_TEXT } from "@/lib/kpi";
+import { KPIS, formatKpiValue, ragStatus, RAG_TEXT, type KpiMeta } from "@/lib/kpi";
 import { FLOW_METRICS, type ScorecardRow } from "@/queries/case-management";
 import { Card, Skeleton, EmptyState, ErrorState } from "@/components/ui";
 
@@ -53,6 +53,8 @@ interface ScorecardProps {
     sortDirection?: "asc" | "desc";
     isLoading: boolean;
     error: Error | undefined;
+    /** Replacement metadata (header, format, target) for specific KPI columns. */
+    kpiOverrides?: ReadonlyMap<number, KpiMeta>;
 }
 
 export function Scorecard({
@@ -66,35 +68,37 @@ export function Scorecard({
     sortDirection = "desc",
     isLoading,
     error,
+    kpiOverrides,
 }: ScorecardProps) {
     const theme = useCssTheme();
+    const kpis = useMemo(() => KPIS.map((k) => kpiOverrides?.get(k.id) ?? k), [kpiOverrides]);
 
     const data = useMemo<DataTable>(
         () => ({
             columns: [
                 { name: "label", displayName: entityLabel },
-                ...KPIS.map((k) => ({ name: `k${k.id}`, displayName: k.short, format: k.format })),
+                ...kpis.map((k) => ({ name: `k${k.id}`, displayName: k.short, format: k.format })),
                 ...FLOW_METRICS.map((fm) => ({ name: fm.key, displayName: fm.short, format: "#,0" })),
             ],
             rows: (rows ?? []).map((r) => [
                 r.label,
-                ...KPIS.map((k) => r.values[k.id]),
+                ...kpis.map((k) => r.values[k.id]),
                 ...FLOW_METRICS.map((fm) => r.flow[fm.key]),
             ]),
         }),
-        [rows, entityLabel],
+        [rows, entityLabel, kpis],
     );
 
     const columns = useMemo<GridColumnDef[]>(
         () => [
             { id: "label", header: entityLabel, minWidth: 200 },
-            ...KPIS.map<GridColumnDef>((k) => ({
+            ...kpis.map<GridColumnDef>((k) => ({
                 id: `k${k.id}`,
                 header: k.short,
                 numeric: true,
                 minWidth: 130,
                 cellRenderer: (value) => {
-                    const meta = KPI_BY_ID[k.id];
+                    const meta = k;
                     const num = typeof value === "number" ? value : null;
                     const rag = ragStatus(num, meta);
                     return (
@@ -112,7 +116,7 @@ export function Scorecard({
                 minWidth: 120,
             })),
         ],
-        [entityLabel],
+        [entityLabel, kpis],
     );
 
     // DataGrid v5 puts each column's minWidth on the HEADER cells only; body cells are

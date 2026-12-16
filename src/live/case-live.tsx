@@ -59,7 +59,7 @@ SELECTCOLUMNS(
     "res90Closed", case_kpi_by_source[resolution_days_90d_x_closed]
 )`;
 
-function parseDwellant(t: QueryTable): SnapshotRow[] {
+export function parseDwellant(t: QueryTable): SnapshotRow[] {
     return t.rows.map((r) => {
         const closed = n(r[6]);
         return {
@@ -76,8 +76,10 @@ function parseDwellant(t: QueryTable): SnapshotRow[] {
             portal: n(r[10]),
             resClosed: n(r[11]),
             openEnd: n(r[12]),
+            // A blank 90d figure means "not computed" (e.g. the partial Nov-2026 load),
+            // not zero days: leave the row out of the 90d average instead of adding 0.
             res90Closed: n(r[13]),
-            closed90: closed,
+            closed90: r[13] == null ? 0 : closed,
             realPortal: true,
         };
     });

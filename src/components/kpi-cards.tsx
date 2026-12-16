@@ -4,6 +4,7 @@
 // card selects it for the trend chart.
 //-----------------------------------------------------------------------
 
+import type { KeyboardEvent, ReactNode } from "react";
 import { TrendingUp, TrendingDown, Minus, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -43,6 +44,10 @@ interface KpiCardsProps {
     seriesOverrides?: ReadonlyMap<number, number[]>;
     /** Small footnotes shown on specific KPI cards (e.g. a scoping caveat). */
     notes?: ReadonlyMap<number, string>;
+    /** Replacement metadata for specific cards (e.g. Avg Resolution Days in 90d mode). */
+    metaOverrides?: ReadonlyMap<number, KpiMeta>;
+    /** Extra controls rendered on specific cards (e.g. the All / 90d raised toggle). */
+    controls?: ReadonlyMap<number, ReactNode>;
 }
 
 function YoyIndicator({ delta, meta }: { delta: number | null; meta: KpiMeta }) {
@@ -122,12 +127,15 @@ export function KpiCards({
     valueOverrides,
     seriesOverrides,
     notes,
+    metaOverrides,
+    controls,
 }: KpiCardsProps) {
     if (error) return <ErrorState error={error} />;
 
     return (
-        <div className="grid grid-cols-1 gap-l sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
-            {KPIS.map((meta) => {
+        <div className="grid grid-cols-1 gap-l sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            {KPIS.map((base) => {
+                const meta = metaOverrides?.get(base.id) ?? base;
                 if (isLoading || !summary) {
                     return (
                         <div
@@ -169,6 +177,7 @@ export function KpiCards({
                         refreshing={refreshing}
                         unavailable={unavailable}
                         note={notes?.get(meta.id)}
+                        control={controls?.get(meta.id)}
                         selected={meta.id === selectedKpiId}
                         onSelect={() => onSelect(meta.id)}
                     />
@@ -189,6 +198,7 @@ function KpiCard({
     refreshing,
     unavailable,
     note,
+    control,
     selected,
     onSelect,
 }: {
@@ -202,17 +212,29 @@ function KpiCard({
     refreshing: boolean;
     unavailable: boolean;
     note?: string;
+    control?: ReactNode;
     selected: boolean;
     onSelect: () => void;
 }) {
+    // A div with button semantics (not a <button>) so a card can hold its own
+    // controls, e.g. the All / 90d raised toggle — buttons can't nest.
+    const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+        if (e.target !== e.currentTarget) return; // keys inside a nested control
+        if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onSelect();
+        }
+    };
     return (
-        <button
-            type="button"
+        <div
+            role="button"
+            tabIndex={0}
             onClick={onSelect}
+            onKeyDown={onKeyDown}
             aria-pressed={selected}
             title={stale ? `${meta.description}\n\n(Live source unavailable — showing last loaded value.)` : meta.description}
             className={cn(
-                "group relative flex flex-col overflow-hidden rounded-3xl border bg-card p-l text-left",
+                "group relative flex cursor-pointer flex-col overflow-hidden rounded-3xl border bg-card p-l text-left",
                 "transition-shadow hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 selected ? "border-primary shadow-md" : "border-border",
             )}
@@ -247,6 +269,7 @@ function KpiCard({
                 <span className="rounded-full bg-muted px-s py-[1px] text-100 font-medium uppercase tracking-wide text-muted-foreground">
                     {meta.indicator}
                 </span>
+                {control ? <span className="ml-auto">{control}</span> : null}
             </div>
 
             <div className="mt-m flex items-end justify-between gap-m">
@@ -285,6 +308,6 @@ function KpiCard({
                     {note}
                 </p>
             ) : null}
-        </button>
+        </div>
     );
 }

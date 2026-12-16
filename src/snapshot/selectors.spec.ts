@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { SOURCE_TOTAL, type SnapshotRow } from "@/snapshot/rows";
 import { flowTrend, setActiveRows, summary } from "@/snapshot/selectors";
 import { EMPTY_FILTERS } from "@/queries/case-management";
+import { parseDwellant } from "@/live/case-live";
+import type { QueryTable } from "@microsoft/fabric-app-data";
 
 const MONTH = "2026-11-01";
 
@@ -36,6 +38,18 @@ describe("open at end + avg resolution days (90d raised)", () => {
 
     it("is blank for R&R alone", () => {
         expect(summary({ ...EMPTY_FILTERS, opco: "R&R" }).get(6)).toBeNull();
+    });
+
+    it("is blank, not 0, for a month whose 90d figure hasn't been computed", () => {
+        // case_kpi_by_source has a blank resolution_days_90d_x_closed on such rows.
+        const blank = parseDwellant({
+            columns: [],
+            rows: [["Encore", "Encore", MONTH, "Phone", 0, 5, 25, 0, 0, 0, 0, 100, 7, null]],
+        } as unknown as QueryTable);
+        expect(blank[0].closed90).toBe(0);
+        setActiveRows(blank);
+        expect(summary(EMPTY_FILTERS).get(6)).toBeNull();
+        expect(summary(EMPTY_FILTERS).get(1)).toBeCloseTo(4);
     });
 
     it("sums cases open at end of period", () => {

@@ -50,16 +50,27 @@ export const KPIS: KpiMeta[] = [
         description:
             "Share of new cases raised by customers through the self-service portal, rather than by phone or email.\nCalculated as portal cases opened ÷ total cases opened in the period.\nHigher is better; target ≥ 25%.",
     },
-    {
-        id: 6, name: "Average Resolution Days (90d raised)", short: "Avg Res. Days (90d raised)", isPercent: false, lowerIsBetter: true, target: 5, format: "0.0", indicator: "Lagging",
-        description:
-            "Average days taken to resolve cases that were raised in the last 90 days, across cases closed in the period — excludes long-running older cases.\nCalculated from Dwellant's 90-day resolution figure, weighted by cases closed.\nNot available for R&R (Dynamics). Lower is better; target ≤ 5 days.",
-    },
 ];
 
 export const KPI_BY_ID: Record<number, KpiMeta> = Object.fromEntries(
     KPIS.map((k) => [k.id, k]),
 );
+
+/**
+ * Selector-only KPI id for Average Resolution Days (90d raised). It is never a
+ * card of its own: the Avg Resolution Days card (KPI 1) has an "All / 90d raised"
+ * toggle that swaps these values in under id 1 (see dashboard.tsx).
+ */
+export const RES_90D_KPI_ID = 6;
+
+/** KPI 1's metadata while its card is toggled to the 90-day-raised figure. */
+export const KPI1_90D: KpiMeta = {
+    ...KPIS[0],
+    name: "Average Resolution Days (90d raised)",
+    short: "Avg Res. Days (90d)",
+    description:
+        "Average days taken to resolve cases that were raised in the last 90 days, across cases closed in the period — excludes long-running older cases.\nCalculated from Dwellant's 90-day resolution figure, weighted by cases closed.\nNot available for R&R (Dynamics). Lower is better; target ≤ 5 days.",
+};
 
 export type Rag = "good" | "warn" | "bad";
 
