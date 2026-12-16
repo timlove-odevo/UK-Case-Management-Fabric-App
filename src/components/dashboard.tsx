@@ -96,12 +96,14 @@ function ResModeToggle({ mode, onChange }: { mode: ResMode; onChange: (m: ResMod
         { key: "all", label: "All", title: "All cases closed in the period" },
         { key: "90d", label: "90d", title: "Only cases raised in the last 90 days" },
     ];
-    // Sized like the card's Target / Lagging pills so it sits inline with them.
+    // Sized like the card's Target / Lagging pills, but styled as a control so it
+    // doesn't read as another label: a primary-coloured outline (a ring, so it adds
+    // no height), primary text, and a hover fill on the unselected option.
     return (
         <span
             role="group"
             aria-label="Resolution days basis"
-            className="inline-flex items-center rounded-full bg-muted"
+            className="inline-flex items-center rounded-full bg-card ring-1 ring-inset ring-primary/60"
             // Clicks here change the basis, not the selected card.
             onClick={(e) => e.stopPropagation()}
         >
@@ -115,10 +117,11 @@ function ResModeToggle({ mode, onChange }: { mode: ResMode; onChange: (m: ResMod
                     // Plain join, not cn(): tailwind-merge reads the custom `text-100`
                     // size as a colour and would drop it in favour of the colour class.
                     className={[
-                        "rounded-full px-s py-[1px] text-100 font-medium uppercase tracking-wide transition-colors",
+                        "cursor-pointer rounded-full px-s py-[1px] text-100 font-semibold uppercase tracking-wide transition-colors",
+                        "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         mode === o.key
                             ? "bg-primary text-primary-foreground"
-                            : "text-muted-foreground hover:text-foreground",
+                            : "text-primary hover:bg-primary/10",
                     ].join(" ")}
                 >
                     {o.label}

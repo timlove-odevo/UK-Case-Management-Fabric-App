@@ -269,7 +269,7 @@ function KpiCard({
                 <span className="rounded-full bg-muted px-s py-[1px] text-100 font-medium uppercase tracking-wide text-muted-foreground">
                     {meta.indicator}
                 </span>
-                {control}
+                {control ? <span className="ml-auto flex">{control}</span> : null}
             </div>
 
             <div className="mt-m flex items-end justify-between gap-m">
