@@ -62,15 +62,18 @@ SELECTCOLUMNS(
 export function parseDwellant(t: QueryTable): SnapshotRow[] {
     return t.rows.map((r) => {
         const closed = n(r[6]);
+        const reopened = n(r[7]);
         return {
             opco: opcoName(String(r[0])),
             agent: agentName(String(r[1])),
             month: isoMonth(r[2]),
             source: String(r[3] ?? ""),
             openStart: n(r[4]),
-            opened: n(r[5]),
+            // Dwellant's opened count includes the reopened cases, so take them out to
+            // leave newly opened cases only (R&R's opened already excludes them).
+            opened: n(r[5]) - reopened,
             closed,
-            reopened: n(r[7]),
+            reopened,
             complaints: n(r[8]),
             fpoc: n(r[9]),
             portal: n(r[10]),

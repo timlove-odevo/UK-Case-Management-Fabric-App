@@ -58,6 +58,19 @@ describe("open at end + avg resolution days (90d raised)", () => {
     });
 });
 
+describe("Dwellant opened", () => {
+    it("takes reopened out of opened (Dwellant counts them as opened too)", () => {
+        const [r] = parseDwellant({
+            columns: [],
+            rows: [["Encore", "Encore", MONTH, "Phone", 100, 40, 30, 5, 0, 0, 0, 0, 110, 0]],
+        } as unknown as QueryTable);
+        expect(r.opened).toBe(35);
+        expect(r.reopened).toBe(5);
+        // So the bridge ties: 100 + 35 new + 5 reopened − 30 closed = 110 open at end.
+        expect(r.openStart + r.opened + r.reopened - r.closed).toBe(r.openEnd);
+    });
+});
+
 describe("volume trend", () => {
     it("gives all five counts per month, with the month before for comparison", () => {
         setActiveRows([
