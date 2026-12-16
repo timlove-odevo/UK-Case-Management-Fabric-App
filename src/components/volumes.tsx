@@ -9,7 +9,7 @@
 //      open-at-end backlog as a line on its own right-hand axis. Clicking a
 //      month selects it for the whole dashboard.
 //   3. Backlog bridge: a waterfall from open at start to open at end for the
-//      selected month (+ opened, − closed). Any difference the source data
+//      selected month (+ opened, + reopened, − closed). Any difference the source data
 //      doesn't explain that way is shown as "Other movements" rather than hidden.
 //
 // The per-entity table below (rendered by the dashboard) reuses the Scorecard
@@ -345,13 +345,18 @@ interface BridgeStep {
 
 /** Waterfall steps from open at start to open at end. Exported for tests. */
 export function bridgeSteps(p: VolumePoint): BridgeStep[] {
-    const afterFlows = p.openStart + p.opened - p.closed;
+    const afterOpened = p.openStart + p.opened;
+    const afterReopened = afterOpened + p.reopened;
+    const afterFlows = afterReopened - p.closed;
     const other = p.openEnd - afterFlows;
     const steps: BridgeStep[] = [
         { step: "Open at start", from: 0, to: p.openStart, label: fmt(p.openStart), color: COLOR.backlog },
-        { step: "Opened", from: p.openStart, to: p.openStart + p.opened, label: signed(p.opened), color: COLOR.opened },
-        { step: "Closed", from: p.openStart + p.opened, to: afterFlows, label: signed(-p.closed), color: COLOR.closed },
+        { step: "Opened", from: p.openStart, to: afterOpened, label: signed(p.opened), color: COLOR.opened },
     ];
+    if (p.reopened !== 0) {
+        steps.push({ step: "Reopened", from: afterOpened, to: afterReopened, label: signed(p.reopened), color: COLOR.reopened });
+    }
+    steps.push({ step: "Closed", from: afterReopened, to: afterFlows, label: signed(-p.closed), color: COLOR.closed });
     if (other !== 0) {
         steps.push({ step: "Other movements", from: afterFlows, to: p.openEnd, label: signed(other), color: COLOR.other });
     }
@@ -464,10 +469,10 @@ function BacklogBridge({ point, isLoading }: { point: VolumePoint | undefined; i
                         capabilities={{ disableDynamicAxisLabelOverlap: true, motion: "none" }}
                     />
                     <p className="mt-m border-t border-border pt-s text-100 leading-200 text-muted-foreground">
+                        Reopened cases go back into the open backlog, so open at end = open at start + opened + reopened − closed.
                         {hasOther
-                            ? "Other movements: the part of the change the source doesn't explain as opened − closed (e.g. adjustments or reclassified cases). "
+                            ? " Other movements: the part of the change the source figures don't explain that way."
                             : ""}
-                        {point ? `Reopened (${fmt(point.reopened)}) isn't a separate backlog movement in the source data.` : ""}
                     </p>
                 </>
             )}
