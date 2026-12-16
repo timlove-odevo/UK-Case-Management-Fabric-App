@@ -90,9 +90,9 @@ export const AI_METRICS: AiMetricMeta[] = [
         id: "edited",
         name: "Accepted With Edits",
         short: "Accepted (edited)",
-        direction: "neutral",
+        direction: "higher",
         description:
-            "Share of reviewed AI suggestions accepted after editing.\nCalculated as edited ÷ (accepted + edited + rejected).",
+            "Share of reviewed AI suggestions accepted after editing.\nCalculated as edited ÷ (accepted + edited + rejected).\nHigher is better.",
     },
     {
         id: "rejected",

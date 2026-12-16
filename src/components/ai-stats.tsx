@@ -187,7 +187,7 @@ function aiTrend(series: number[], meta: AiMetricMeta): AiTrend | null {
     if (s.rel < 0.02) return { label: "Stable", color: "text-muted-foreground", Icon: Minus, good: null };
     const rising = s.slope > 0;
     const Icon = rising ? TrendingUp : TrendingDown;
-    // Neutral metrics (e.g. Accepted With Edits) have no good/bad direction.
+    // Neutral metrics (none at present) have no good/bad direction.
     if (meta.direction === "neutral") {
         return { label: rising ? "Rising" : "Falling", color: "text-muted-foreground", Icon, good: null };
     }
