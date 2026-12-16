@@ -118,11 +118,12 @@ const ORDER: SourceId[] = ["dynamics", "dwellant", "lovable", "posthog"];
 
 /**
  * The sources driving the dashboard for a tab + OpCo scope.
- *  - Ticket tab: the case system(s) for the scope + any extra Ticket-tab sources (e.g. Lovable).
+ *  - Ticket KPIs tab: the case system(s) for the scope + any extra sources (e.g. Lovable complaints).
+ *  - Ticket volumes tab: the case system(s) only — volumes don't use the extras.
  *  - AI tab: PostHog (the AI pipeline) plus the case system(s) the AI reads from (no Ticket extras).
  */
 export function activeSources(
-    tab: "data" | "ai",
+    tab: "data" | "volumes" | "ai",
     opco: string | null,
     /** OpCos in scope when none is selected (e.g. the tab's visible OpCos); defaults to all. */
     allOpcos?: readonly string[],

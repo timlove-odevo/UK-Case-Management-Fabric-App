@@ -55,7 +55,17 @@ interface ScorecardProps {
     error: Error | undefined;
     /** Replacement metadata (header, format, target) for specific KPI columns. */
     kpiOverrides?: ReadonlyMap<number, KpiMeta>;
+    /**
+     * Which figures the grid shows: the RAG-coloured KPIs (Ticket KPIs tab), or the
+     * case-volume counts plus the net backlog change (Ticket volumes tab).
+     */
+    variant?: "kpis" | "volumes";
 }
+
+/** Net backlog movement in the period: open at end − open at start. */
+const NET_KEY = "net";
+const netChange = (r: ScorecardRow): number | null =>
+    r.flow.openEnd != null && r.flow.openStart != null ? r.flow.openEnd - r.flow.openStart : null;
 
 export function Scorecard({
     rows,
@@ -69,24 +79,33 @@ export function Scorecard({
     isLoading,
     error,
     kpiOverrides,
+    variant = "kpis",
 }: ScorecardProps) {
     const theme = useCssTheme();
-    const kpis = useMemo(() => KPIS.map((k) => kpiOverrides?.get(k.id) ?? k), [kpiOverrides]);
+    const volumes = variant === "volumes";
+    const kpis = useMemo(
+        () => (volumes ? [] : KPIS.map((k) => kpiOverrides?.get(k.id) ?? k)),
+        [kpiOverrides, volumes],
+    );
+    const flows = volumes ? FLOW_METRICS : [];
 
     const data = useMemo<DataTable>(
         () => ({
             columns: [
                 { name: "label", displayName: entityLabel },
                 ...kpis.map((k) => ({ name: `k${k.id}`, displayName: k.short, format: k.format })),
-                ...FLOW_METRICS.map((fm) => ({ name: fm.key, displayName: fm.short, format: "#,0" })),
+                ...flows.map((fm) => ({ name: fm.key, displayName: fm.short, format: "#,0" })),
+                ...(volumes ? [{ name: NET_KEY, displayName: "Net change", format: "+#,0;-#,0;0" }] : []),
             ],
             rows: (rows ?? []).map((r) => [
                 r.label,
                 ...kpis.map((k) => r.values[k.id]),
-                ...FLOW_METRICS.map((fm) => r.flow[fm.key]),
+                ...flows.map((fm) => r.flow[fm.key]),
+                ...(volumes ? [netChange(r)] : []),
             ]),
         }),
-        [rows, entityLabel, kpis],
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [rows, entityLabel, kpis, volumes],
     );
 
     const columns = useMemo<GridColumnDef[]>(
@@ -108,15 +127,44 @@ export function Scorecard({
                     );
                 },
             })),
-            // Plain additive case-flow counts — no RAG colouring.
-            ...FLOW_METRICS.map<GridColumnDef>((fm) => ({
+            // Plain additive case-volume counts — no RAG colouring.
+            ...flows.map<GridColumnDef>((fm) => ({
                 id: fm.key,
                 header: fm.short,
                 numeric: true,
                 minWidth: 120,
             })),
+            // Backlog growth reads red, shrinkage green.
+            ...(volumes
+                ? [
+                      {
+                          id: NET_KEY,
+                          header: "Net change",
+                          numeric: true,
+                          minWidth: 120,
+                          cellRenderer: (value: unknown) => {
+                              const v = typeof value === "number" ? value : null;
+                              return (
+                                  <span
+                                      className={cn(
+                                          "block w-full text-right font-numeric tabular-nums",
+                                          v == null || v === 0
+                                              ? "text-muted-foreground"
+                                              : v > 0
+                                                ? "text-destructive"
+                                                : "text-success",
+                                      )}
+                                  >
+                                      {v == null ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toLocaleString()}`}
+                                  </span>
+                              );
+                          },
+                      } as GridColumnDef,
+                  ]
+                : []),
         ],
-        [entityLabel, kpis],
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [entityLabel, kpis, volumes],
     );
 
     // DataGrid v5 puts each column's minWidth on the HEADER cells only; body cells are

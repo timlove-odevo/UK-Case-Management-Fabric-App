@@ -81,6 +81,17 @@ export function useFlowTrend(f: Filters | null, key: FlowKey | null): DaxResult<
     return SNAP ? wrap(data) : fab;
 }
 
+/**
+ * All five case-volume counts per month (Ticket volumes tab): 12 months ending at
+ * the selected month plus the month before, for month-on-month changes. Pass null
+ * to skip. Live/snapshot only — the legacy Fabric path returns an empty list.
+ */
+export function useVolumeTrend(f: Filters | null): DaxResult<snap.VolumePoint[]> {
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const data = useMemo(() => (f ? (SNAP ? snap.volumeTrend(f) : []) : undefined), [f]);
+    return wrap(data);
+}
+
 /** Per-child KPI trend (one line per OpCo or managing agent). Pass null to skip. */
 export function useTrendBreakdown(f: Filters | null): DaxResult<BreakdownTrend[]> {
     const fab = useDax(SNAP || !f ? "" : q.trendBreakdownQuery(f), q.parseTrendBreakdown);

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { SOURCE_TOTAL, type SnapshotRow } from "@/snapshot/rows";
-import { flowTrend, setActiveRows, summary } from "@/snapshot/selectors";
+import { flowTrend, setActiveRows, summary, volumeTrend } from "@/snapshot/selectors";
 import { EMPTY_FILTERS } from "@/queries/case-management";
 import { parseDwellant } from "@/live/case-live";
 import type { QueryTable } from "@microsoft/fabric-app-data";
@@ -55,5 +55,19 @@ describe("open at end + avg resolution days (90d raised)", () => {
     it("sums cases open at end of period", () => {
         const pt = flowTrend(EMPTY_FILTERS, "openEnd").find((p) => p.date.startsWith("2026-11"));
         expect(pt?.value).toBe(1200);
+    });
+});
+
+describe("volume trend", () => {
+    it("gives all five counts per month, with the month before for comparison", () => {
+        setActiveRows([
+            row({ month: "2026-10-01", openStart: 90, opened: 30, closed: 20, reopened: 1, openEnd: 100 }),
+            row({ month: "2026-11-01", openStart: 100, opened: 40, closed: 30, reopened: 2, openEnd: 110 }),
+        ]);
+        const pts = volumeTrend({ ...EMPTY_FILTERS, month: "2026-11-01" }, 1);
+        expect(pts).toEqual([
+            { date: "2026-10-01", openStart: 90, opened: 30, closed: 20, reopened: 1, openEnd: 100 },
+            { date: "2026-11-01", openStart: 100, opened: 40, closed: 30, reopened: 2, openEnd: 110 },
+        ]);
     });
 });

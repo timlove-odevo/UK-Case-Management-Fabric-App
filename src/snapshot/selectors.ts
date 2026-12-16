@@ -280,6 +280,29 @@ export function flowTrend(f: Filters, key: FlowKey): SeriesPoint[] {
     }));
 }
 
+/** One month of case volumes: the backlog either side and the flows in between. */
+export interface VolumePoint {
+    date: string;
+    openStart: number;
+    opened: number;
+    closed: number;
+    reopened: number;
+    openEnd: number;
+}
+
+/**
+ * All five case-volume counts per month for the Ticket volumes tab: the 12 months
+ * ending at the selected month, plus the month before so the first month has a
+ * month-on-month comparison (`count` + 1 points, oldest first).
+ */
+export function volumeTrend(f: Filters, count = 12): VolumePoint[] {
+    const agents = entitiesFor(f);
+    return windowMonths(anchorMonth(f), count + 1).map((month) => {
+        const { openStart, opened, closed, reopened, openEnd } = aggregate(agents, month, f.source).flow;
+        return { date: month, openStart, opened, closed, reopened, openEnd };
+    });
+}
+
 /**
  * Child filter contexts for the breakdown toggle: OpCos at the Odevo level, or
  * managing agents when an OpCo is selected. Empty at the agent level (nothing

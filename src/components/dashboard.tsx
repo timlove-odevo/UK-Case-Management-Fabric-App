@@ -26,6 +26,7 @@ import {
     useMonths,
     useSources,
     useFlowTrend,
+    useVolumeTrend,
     useFlowTrendBreakdown,
     useFlowTrendBreakdownBySource,
     useComplaintsParts,
@@ -54,7 +55,7 @@ import type {
 import { FilterBar } from "@/components/filter-bar";
 import { KpiCards } from "@/components/kpi-cards";
 import { TrendChart } from "@/components/trend-chart";
-import { MetricMiniChart } from "@/components/metric-mini-chart";
+import { VolumeOverview } from "@/components/volumes";
 import { Scorecard } from "@/components/scorecard";
 import { AiStatsBody } from "@/components/ai-stats";
 import { DataSourceBar } from "@/components/data-source-bar";
@@ -65,8 +66,8 @@ import { Card, CardTitle, Skeleton } from "@/components/ui";
 /** What the monthly trend graph plots: a KPI value or a case-flow count. */
 type TrendMetric = { kind: "kpi"; kpiId: number } | { kind: "flow"; key: FlowKey };
 
-/** The two top-level dashboard tabs. */
-type TabId = "data" | "ai";
+/** The top-level dashboard tabs: Ticket KPIs ("data"), Ticket volumes, AI statistics. */
+type TabId = "data" | "volumes" | "ai";
 
 //----------------------------------------------------------------------------
 // Avg Resolution Days: "All" vs "90d raised". The selectors compute both (KPI 1
@@ -176,6 +177,8 @@ export function Dashboard() {
     const complaints3moPrior = useComplaintsParts3mo(tab === "data" ? filters : null, 12);
 
     const trend = useResSwap(useTrend(filters), res90, swapPoints);
+    // All five case-volume counts per month, for the Ticket volumes tab.
+    const volumeTrend = useVolumeTrend(tab === "volumes" ? filters : null);
     const scorecard = useResSwap(useScorecard(filters), res90, swapRows);
     // Second scorecard shown at the OpCo level: the KPIs broken down by Case Source.
     const atOpcoLevel = !!filters.opco && !filters.agent;
@@ -560,7 +563,6 @@ export function Dashboard() {
 
     const scopeLabel =
         access.kind === "all" ? "All OpCos" : access.kind === "opcos" ? access.opcos.join(", ") : null;
-    const levelNoun = level === "opco" ? "OpCo" : level === "agent" ? "managing agent" : "month";
 
     const canView = access.kind === "all" || access.kind === "opcos";
     let body: ReactNode;
@@ -573,6 +575,37 @@ export function Dashboard() {
     } else if (allowedOpcos && (filters.opco == null || !allowedOpcos.includes(filters.opco))) {
         body = <LoadingBody />;
     } else {
+        // Drill navigation shared by the KPI and volumes tables: OpCos → managing
+        // agents → months, with a back button (hidden where access is restricted).
+        const toAllOpcos = restricted
+            ? undefined
+            : {
+                  label: "All OpCos",
+                  onClick: () => setFilters((f) => ({ ...f, opco: null, agent: null, source: null })),
+              };
+        const drillNav = {
+            entityLabel: level === "opco" ? "OpCo" : level === "agent" ? "Managing Agent" : "Month",
+            title:
+                level === "agent"
+                    ? `Managing agents · ${filters.opco}`
+                    : `${filters.agent ?? filters.opco} · monthly`,
+            subtitle:
+                level === "opco"
+                    ? "Click a row to drill into an OpCo's managing agents."
+                    : "Click a managing agent to drill into their monthly detail.",
+            onDrill:
+                level === "opco"
+                    ? (label: string) => setFilters((f) => ({ ...f, opco: label, agent: null }))
+                    : level === "agent"
+                      ? (label: string) => setFilters((f) => ({ ...f, agent: label }))
+                      : undefined,
+            onBack:
+                level === "opco"
+                    ? undefined
+                    : level === "agent" || !filters.agent
+                      ? toAllOpcos
+                      : { label: filters.opco ?? "Back", onClick: () => setFilters((f) => ({ ...f, agent: null })) },
+        };
         const dataBody = (
             <>
                 <KpiCards
@@ -619,52 +652,9 @@ export function Dashboard() {
                 <Scorecard
                     kpiOverrides={kpiMetaOverrides}
                     rows={scorecardRows}
-                    entityLabel={
-                        level === "opco" ? "OpCo" : level === "agent" ? "Managing Agent" : "Month"
-                    }
-                    title={
-                        level === "opco"
-                            ? "OpCo scorecard"
-                            : level === "agent"
-                              ? `Managing agents · ${filters.opco}`
-                              : `${filters.agent ?? filters.opco} · monthly`
-                    }
-                    subtitle={
-                        level === "opco"
-                            ? "Click a row to drill into an OpCo's managing agents."
-                            : level === "agent"
-                              ? "Click a managing agent to drill into their monthly detail."
-                              : "Monthly KPI values for the selected row."
-                    }
-                    onDrill={
-                        level === "opco"
-                            ? (label) => setFilters((f) => ({ ...f, opco: label, agent: null }))
-                            : level === "agent"
-                              ? (label) => setFilters((f) => ({ ...f, agent: label }))
-                              : undefined
-                    }
-                    onBack={
-                        level === "opco"
-                            ? undefined
-                            : level === "agent"
-                              ? restricted
-                                  ? undefined
-                                  : {
-                                        label: "All OpCos",
-                                        onClick: () => setFilters((f) => ({ ...f, opco: null, agent: null, source: null })),
-                                    }
-                              : filters.agent
-                                ? {
-                                      label: filters.opco ?? "Back",
-                                      onClick: () => setFilters((f) => ({ ...f, agent: null })),
-                                  }
-                                : restricted
-                                  ? undefined
-                                  : {
-                                        label: "All OpCos",
-                                        onClick: () => setFilters((f) => ({ ...f, opco: null, agent: null, source: null })),
-                                    }
-                    }
+                    {...drillNav}
+                    title={level === "opco" ? "OpCo scorecard" : drillNav.title}
+                    subtitle={level === "month" ? "Monthly KPI values for the selected row." : drillNav.subtitle}
                     sortColumnId={
                         level === "month"
                             ? undefined
@@ -694,24 +684,30 @@ export function Dashboard() {
                     />
                 ) : null}
 
-                {/* Case-flow counts for the selected period — click one to plot it in the trend above. */}
-                <div className="grid grid-cols-1 gap-xl lg:grid-cols-2">
-                    {q.FLOW_METRICS.map((fm) => (
-                        <MetricMiniChart
-                            key={fm.key}
-                            title={fm.name}
-                            subtitle={`by ${levelNoun}`}
-                            rows={scorecardRows?.map((r) => ({ label: r.label, value: r.flow[fm.key] }))}
-                            valueFormat="#,0"
-                            // Months read chronologically at the drilled-in level; entities rank by size.
-                            sortByValue={level !== "month"}
-                            selected={metric.kind === "flow" && metric.key === fm.key}
-                            onSelect={() => setMetric({ kind: "flow", key: fm.key })}
-                            isLoading={scorecard.isLoading}
-                            error={scorecard.error}
-                        />
-                    ))}
-                </div>
+            </>
+        );
+        // Ticket volumes tab: the five case-volume counts period by period, then
+        // the same drillable table as the KPI tab, showing volumes instead of KPIs.
+        const volumesBody = (
+            <>
+                <VolumeOverview
+                    points={volumeTrend.data}
+                    selectedMonth={filters.month}
+                    onSelectMonth={(month) => setFilters((f) => ({ ...f, month }))}
+                    isLoading={volumeTrend.isLoading}
+                    error={volumeTrend.error}
+                />
+                <Scorecard
+                    variant="volumes"
+                    rows={scorecardRows}
+                    {...drillNav}
+                    title={level === "opco" ? "Volumes by OpCo" : drillNav.title}
+                    subtitle={level === "month" ? "Monthly case volumes for the selected row." : drillNav.subtitle}
+                    sortColumnId={level === "month" ? undefined : "openEnd"}
+                    sortDirection="desc"
+                    isLoading={scorecard.isLoading}
+                    error={scorecard.error}
+                />
             </>
         );
         body = (
@@ -731,6 +727,8 @@ export function Dashboard() {
                 </div>
                 {tab === "data" ? (
                     dataBody
+                ) : tab === "volumes" ? (
+                    volumesBody
                 ) : (
                     <AiStatsBody
                         filters={filters}
@@ -764,8 +762,8 @@ export function Dashboard() {
                             <FilterBar
                                 options={options.data}
                                 months={months.data}
-                                // Case Source applies to the Ticket tab only; the AI data has no source dimension.
-                                sources={tab === "data" ? sources.data : undefined}
+                                // Case Source applies to the Ticket tabs only; the AI data has no source dimension.
+                                sources={tab !== "ai" ? sources.data : undefined}
                                 filters={filters}
                                 lockedOpco={lockedOpco}
                                 allowedOpcos={multiOpco ? allowedOpcos : null}
@@ -800,7 +798,10 @@ function TabBar({ tab, onChange }: { tab: TabId; onChange: (t: TabId) => void })
     return (
         <div role="tablist" className="flex w-fit gap-xs rounded-2xl border border-border bg-card p-xs">
             <button type="button" role="tab" aria-selected={tab === "data"} className={tabClass("data")} onClick={() => onChange("data")}>
-                Ticket statistics
+                Ticket KPIs
+            </button>
+            <button type="button" role="tab" aria-selected={tab === "volumes"} className={tabClass("volumes")} onClick={() => onChange("volumes")}>
+                Ticket volumes
             </button>
             <button type="button" role="tab" aria-selected={tab === "ai"} className={tabClass("ai")} onClick={() => onChange("ai")}>
                 AI statistics
