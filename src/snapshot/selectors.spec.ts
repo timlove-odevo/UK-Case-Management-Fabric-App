@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { SOURCE_TOTAL, type SnapshotRow } from "@/snapshot/rows";
-import { flowTrend, setActiveRows, summary, volumeTrend } from "@/snapshot/selectors";
+import { flowTrend, months, setActiveRows, summary, volumeTrend } from "@/snapshot/selectors";
 import { EMPTY_FILTERS } from "@/queries/case-management";
 import { parseDwellant } from "@/live/case-live";
 import type { QueryTable } from "@microsoft/fabric-app-data";
@@ -69,5 +69,20 @@ describe("volume trend", () => {
             { date: "2026-10-01", openStart: 90, opened: 30, closed: 20, reopened: 1, openEnd: 100 },
             { date: "2026-11-01", openStart: 100, opened: 40, closed: 30, reopened: 2, openEnd: 110 },
         ]);
+    });
+});
+
+describe("month list", () => {
+    it("starts at the first month with closed or backlog figures, keeping later gaps", () => {
+        setActiveRows([
+            // Opened-only history (like R&R before Oct 2025) → left off.
+            row({ agent: "Rendall & Rittner", opco: "R&R", source: SOURCE_TOTAL, month: "2025-08-01", opened: 50 }),
+            row({ agent: "Rendall & Rittner", opco: "R&R", source: SOURCE_TOTAL, month: "2025-09-01", opened: 60 }),
+            row({ month: "2025-10-01", opened: 40, closed: 30, openEnd: 100 }),
+            // A later month with no closures still shows.
+            row({ month: "2025-11-01", opened: 20 }),
+            row({ month: "2025-12-01", opened: 35, closed: 25, openEnd: 110 }),
+        ]);
+        expect(months()).toEqual(["2025-10-01", "2025-11-01", "2025-12-01"]);
     });
 });

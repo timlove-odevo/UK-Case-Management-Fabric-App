@@ -47,7 +47,25 @@ let ROWS_BY_KEY = new Map<string, SnapshotRow[]>();
 let ALL_AGENTS: string[] = [];
 let AGENT_TO_OPCO = new Map<string, string>();
 
+/**
+ * The first month with closed-case or backlog figures. Earlier months are left
+ * off the dashboard: R&R's Dynamics history goes back to Oct 2021 but, before
+ * Oct 2025, carries only opened-based counts — no closed cases and no backlog.
+ * So the resolution/reopened/FPOC KPIs and every volume figure except Opened
+ * would show blank. Only LEADING months are trimmed (a later gap still shows),
+ * and the rule follows the data, so a backfill brings those months back.
+ */
+function firstCompleteMonth(rows: SnapshotRow[]): string | null {
+    let first: string | null = null;
+    for (const r of rows) {
+        if ((r.closed > 0 || r.openEnd > 0) && (first == null || r.month < first)) first = r.month;
+    }
+    return first;
+}
+
 function rebuildIndexes(): void {
+    const first = firstCompleteMonth(ACTIVE_ROWS);
+    if (first) ACTIVE_ROWS = ACTIVE_ROWS.filter((r) => r.month >= first);
     MONTHS = Array.from(new Set(ACTIVE_ROWS.map((r) => r.month))).sort();
     LATEST = MONTHS[MONTHS.length - 1];
     MONTH_INDEX = new Map(MONTHS.map((m, i) => [m, i]));
