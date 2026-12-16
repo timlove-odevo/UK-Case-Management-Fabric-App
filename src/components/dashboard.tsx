@@ -94,13 +94,14 @@ function useResSwap<T>(res: Res<T>, on: boolean, swap: (d: T) => T): Res<T> {
 function ResModeToggle({ mode, onChange }: { mode: ResMode; onChange: (m: ResMode) => void }) {
     const opts: { key: ResMode; label: string; title: string }[] = [
         { key: "all", label: "All", title: "All cases closed in the period" },
-        { key: "90d", label: "90d raised", title: "Only cases raised in the last 90 days" },
+        { key: "90d", label: "90d", title: "Only cases raised in the last 90 days" },
     ];
+    // Sized like the card's Target / Lagging pills so it sits inline with them.
     return (
         <span
             role="group"
             aria-label="Resolution days basis"
-            className="inline-flex rounded-full border border-border bg-muted p-[2px]"
+            className="inline-flex items-center rounded-full bg-muted"
             // Clicks here change the basis, not the selected card.
             onClick={(e) => e.stopPropagation()}
         >
@@ -111,12 +112,14 @@ function ResModeToggle({ mode, onChange }: { mode: ResMode; onChange: (m: ResMod
                     title={o.title}
                     aria-pressed={mode === o.key}
                     onClick={() => onChange(o.key)}
-                    className={cn(
-                        "rounded-full px-s py-[1px] text-100 font-medium transition-colors",
+                    // Plain join, not cn(): tailwind-merge reads the custom `text-100`
+                    // size as a colour and would drop it in favour of the colour class.
+                    className={[
+                        "rounded-full px-s py-[1px] text-100 font-medium uppercase tracking-wide transition-colors",
                         mode === o.key
-                            ? "bg-card text-foreground shadow-sm"
+                            ? "bg-primary text-primary-foreground"
                             : "text-muted-foreground hover:text-foreground",
-                    )}
+                    ].join(" ")}
                 >
                     {o.label}
                 </button>
