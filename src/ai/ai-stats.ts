@@ -149,11 +149,11 @@ export interface AiModel {
     /** Sorted ISO months present in the data (excluding the current month). */
     months: string[];
     latestMonth: string | null;
-    /** In-scope OpCos present in the data, in dashboard order. */
+    /** In-scope OpCos with tickets or AI data, in dashboard order (AI figures 0 where none). */
     opcos: string[];
-    /** In-scope managing agents present, ordered by OpCo then name. */
+    /** In-scope managing agents with tickets or AI data, ordered by OpCo then name. */
     agents: string[];
-    /** AI-covered agents grouped by OpCo. */
+    /** Those agents grouped by OpCo. */
     agentsByOpco: Record<string, string[]>;
     /** Per-agent AI counts for a month. */
     cell: (agent: string, month: string) => AiCounts | undefined;
@@ -164,7 +164,7 @@ export interface AiModel {
 }
 
 /** Fold raw per-slug rows into per-(agent, month) counts; keep the ticket opened maps for denominators. */
-function buildModel(
+export function buildModel(
     rows: AiStatRow[],
     openedByOpco: Record<string, Record<string, number>>,
     openedByAgent: Record<string, Record<string, number>>,
@@ -193,20 +193,18 @@ function buildModel(
     }
 
     const months = [...monthSet].sort();
-    const allAgents = [...agentSet].sort(
+    // Every in-scope OpCo and managing agent with ticket cases in the AI months is
+    // listed, whether or not the AI has made suggestions there yet: their opened
+    // counts come from the tickets and their AI figures are 0. That also makes the
+    // Odevo-level Suggestion Rate a share of ALL OpCos' tickets.
+    const hasOpened = (byMonth: Record<string, number> | undefined) => months.some((m) => (byMonth?.[m] ?? 0) > 0);
+    for (const [agent, byMonth] of Object.entries(openedByAgent)) {
+        if (AGENT_OPCO[agent] && hasOpened(byMonth)) agentSet.add(agent);
+    }
+    const agents = [...agentSet].sort(
         (a, b) => (AGENT_OPCO[a] ?? "").localeCompare(AGENT_OPCO[b] ?? "") || a.localeCompare(b),
     );
-    // Suggestions (verdicts) per OpCo across the included months.
-    const opcoSuggestions: Record<string, number> = {};
-    for (const [key, c] of byKey) {
-        const opco = AGENT_OPCO[key.split("|")[0]];
-        opcoSuggestions[opco] = (opcoSuggestions[opco] ?? 0) + c.accepted + c.edited + c.rejected;
-    }
-    // Only list OpCos that have real AI suggestions yet; others are hidden until their
-    // figures come in line (they still poll cases, but that isn't a suggestion).
-    const opcos = OPCOS.filter((o) => (opcoSuggestions[o] ?? 0) > 0);
-    const kept = new Set<string>(opcos);
-    const agents = allAgents.filter((a) => kept.has(AGENT_OPCO[a]));
+    const opcos = OPCOS.filter((o) => hasOpened(openedByOpco[o]) || agents.some((a) => AGENT_OPCO[a] === o));
     const agentsByOpco: Record<string, string[]> = {};
     for (const agent of agents) (agentsByOpco[AGENT_OPCO[agent]] ??= []).push(agent);
 
@@ -246,7 +244,7 @@ function sumCounts(model: AiModel, agents: string[], month: string): AiCounts {
  * Aggregate the AI figures for a scope in one month. The Suggestion Rate
  * denominator is the entity's TOTAL ticket cases opened:
  *   agent → that agent's opened; OpCo → the whole OpCo's opened (all agents,
- *   not just AI-covered ones); all → the sum across AI-covered OpCos, each
+ *   not just AI-covered ones); all → the sum across ALL listed OpCos, each
  *   counted only when it has a known opened that month (so an OpCo whose ticket
  *   month is missing — e.g. R&R after Sep — can't inflate the numerator).
  */
