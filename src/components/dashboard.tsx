@@ -308,14 +308,20 @@ export function Dashboard() {
         }
     }
 
-    // Footnote on the Complaints card: at the Odevo (All OpCos) level the figure is
-    // computed from only the OpCos currently tracking complaints (R&R + Vegner).
+    // Card footnotes. At the Odevo (All OpCos) level the Complaints figure covers
+    // only the OpCos tracking complaints (R&R + Vegner), and the 90d-raised
+    // resolution figure only the Dwellant OpCos (SM_UK_CaseMgt has no 90d column).
     const kpiNotes =
-        tab === "data" && !filters.opco && !filters.agent
-            ? new Map<number, string>([
-                  [2, "All-OpCos figure covers R&R + Vegner only — other OpCos not yet tracking complaints."],
-              ])
-            : undefined;
+        tab !== "data"
+            ? undefined
+            : !filters.opco && !filters.agent
+              ? new Map<number, string>([
+                    [2, "All-OpCos figure covers R&R + Vegner only — other OpCos not yet tracking complaints."],
+                    [6, "All-OpCos figure covers the Dwellant OpCos only — not available for R&R."],
+                ])
+              : filters.opco === "R&R"
+                ? new Map<number, string>([[6, "Not available for R&R — Dynamics has no 90-day figure."]])
+                : undefined;
 
     // Override the scorecard's Complaints column (id 2) for Vegner rows with the
     // Lovable figure ÷ snapshot opened, so the managing-agent breakdown matches
@@ -788,8 +794,8 @@ function ComingSoonBody() {
 function LoadingBody() {
     return (
         <div className="flex flex-col gap-xl">
-            <div className="grid grid-cols-1 gap-l sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-                {Array.from({ length: 5 }).map((_, i) => (
+            <div className="grid grid-cols-1 gap-l sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+                {Array.from({ length: 6 }).map((_, i) => (
                     <Skeleton key={i} className="h-[132px] w-full" />
                 ))}
             </div>

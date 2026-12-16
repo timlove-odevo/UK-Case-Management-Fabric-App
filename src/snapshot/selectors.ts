@@ -24,7 +24,7 @@ import {
     type TrendPoint,
 } from "@/queries/case-management";
 
-const KPI_IDS = [1, 2, 3, 4, 5];
+const KPI_IDS = [1, 2, 3, 4, 5, 6];
 
 /* --------------------------- indexes --------------------------- */
 
@@ -150,7 +150,10 @@ function aggregate(agents: string[], month: string, source: string | null): Agg 
         opened = 0,
         closed = 0,
         reopened = 0,
+        openEnd = 0,
         resClosed = 0,
+        res90Closed = 0,
+        closed90 = 0,
         complaints = 0,
         fpoc = 0,
         portal = 0;
@@ -163,7 +166,10 @@ function aggregate(agents: string[], month: string, source: string | null): Agg 
             opened += r.opened;
             closed += r.closed;
             reopened += r.reopened;
+            openEnd += r.openEnd;
             resClosed += r.resClosed;
+            res90Closed += r.res90Closed;
+            closed90 += r.closed90;
             complaints += r.complaints;
             fpoc += r.fpoc;
             // Live rows (realPortal) and the R&R total carry a real portal figure;
@@ -182,8 +188,10 @@ function aggregate(agents: string[], month: string, source: string | null): Agg 
         [3, closed > 0 ? reopened / closed : null],
         [4, closed > 0 ? fpoc / closed : null],
         [5, opened > 0 ? portal / opened : null],
+        // Only rows whose source has the 90-day figure (Dwellant) count here.
+        [6, closed90 > 0 ? res90Closed / closed90 : null],
     ]);
-    return { kpi, flow: { openStart, opened, closed, reopened } };
+    return { kpi, flow: { openStart, opened, closed, reopened, openEnd } };
 }
 
 function entitiesFor(f: Filters): string[] {

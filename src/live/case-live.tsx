@@ -54,7 +54,9 @@ SELECTCOLUMNS(
     "complaints", case_kpi_by_source[complaints_opened_in_period],
     "fpoc", case_kpi_by_source[first_point_of_contact_resolution_count],
     "portal", case_kpi_by_source[cases_opened_via_portal],
-    "resClosed", case_kpi_by_source[resolution_days_x_closed]
+    "resClosed", case_kpi_by_source[resolution_days_x_closed],
+    "openEnd", case_kpi_by_source[cases_open_at_end_of_period],
+    "res90Closed", case_kpi_by_source[resolution_days_90d_x_closed]
 )`;
 
 function parseDwellant(t: QueryTable): SnapshotRow[] {
@@ -73,6 +75,9 @@ function parseDwellant(t: QueryTable): SnapshotRow[] {
             fpoc: n(r[9]),
             portal: n(r[10]),
             resClosed: n(r[11]),
+            openEnd: n(r[12]),
+            res90Closed: n(r[13]),
+            closed90: closed,
             realPortal: true,
         };
     });
@@ -91,7 +96,8 @@ SELECTCOLUMNS(
     "complaints", fact_incidents[complaints_opened_count],
     "fpoc", fact_incidents[first_point_resolution_count],
     "portal", fact_incidents[portal_cases_opened_count],
-    "avgRes", fact_incidents[average_case_resolution_days]
+    "avgRes", fact_incidents[average_case_resolution_days],
+    "openEnd", fact_incidents[cases_open_end_period_count]
 )`;
 
 function parseRnr(t: QueryTable): SnapshotRow[] {
@@ -111,6 +117,10 @@ function parseRnr(t: QueryTable): SnapshotRow[] {
             fpoc: n(r[6]),
             portal: n(r[7]),
             resClosed: avgRes * closed, // volume-weighted resolution weight
+            openEnd: n(r[9]),
+            // SM_UK_CaseMgt has no 90-day-raised resolution figure: contribute nothing.
+            res90Closed: 0,
+            closed90: 0,
             realPortal: true,
         };
     });

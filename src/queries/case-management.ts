@@ -40,7 +40,7 @@ export interface OpcoAgent {
 /* ------------------------------------------------------------------ */
 
 /** KPI ids in display order (mirrors lib/kpi.ts KPIS). */
-const KPI_IDS = [1, 2, 3, 4, 5] as const;
+const KPI_IDS = [1, 2, 3, 4, 5, 6] as const;
 
 /**
  * DAX expression per KPI id. Percentages are fractions (0–1) so they match
@@ -59,6 +59,8 @@ const KPI_EXPR: Record<number, string> = {
     4: "DIVIDE(SUM(fact_incidents[first_point_resolution_count]), SUM(fact_incidents[cases_closed_count]))",
     // Cases opened via the portal as a share of cases opened.
     5: "DIVIDE(SUM(fact_incidents[portal_cases_opened_count]), SUM(fact_incidents[cases_opened_count]))",
+    // Avg resolution days (90d raised): not in SM_UK_CaseMgt, so blank on this legacy path.
+    6: "BLANK()",
 };
 
 /** `"k1", <expr>, "k2", <expr>, …` for the SUMMARIZECOLUMNS measure list. */
@@ -66,7 +68,7 @@ function kpiMeasures(): string {
     return KPI_IDS.map((id) => `"k${id}", ${KPI_EXPR[id]}`).join(", ");
 }
 
-export type FlowKey = "openStart" | "opened" | "closed" | "reopened";
+export type FlowKey = "openStart" | "opened" | "closed" | "reopened" | "openEnd";
 
 /** Case-flow count metrics shown below the trend graph, in display order. */
 export const FLOW_METRICS: { key: FlowKey; name: string; short: string; col: string }[] = [
@@ -74,6 +76,7 @@ export const FLOW_METRICS: { key: FlowKey; name: string; short: string; col: str
     { key: "opened", name: "Cases opened in period", short: "Opened", col: "cases_opened_count" },
     { key: "closed", name: "Cases closed in period", short: "Closed", col: "cases_closed_count" },
     { key: "reopened", name: "Cases reopened in period", short: "Reopened", col: "cases_reopened_count" },
+    { key: "openEnd", name: "Cases open at end of period", short: "Open at end", col: "cases_open_end_period_count" },
 ];
 
 export const FLOW_BY_KEY: Record<FlowKey, { key: FlowKey; name: string; short: string; col: string }> =

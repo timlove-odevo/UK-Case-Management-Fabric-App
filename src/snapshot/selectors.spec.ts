@@ -1,0 +1,45 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { SOURCE_TOTAL, type SnapshotRow } from "@/snapshot/rows";
+import { flowTrend, setActiveRows, summary } from "@/snapshot/selectors";
+import { EMPTY_FILTERS } from "@/queries/case-management";
+
+const MONTH = "2026-11-01";
+
+function row(over: Partial<SnapshotRow>): SnapshotRow {
+    return {
+        agent: "Encore", month: MONTH, source: "Phone",
+        openStart: 0, opened: 0, closed: 0, reopened: 0, openEnd: 0,
+        complaints: 0, fpoc: 0, portal: 0, resClosed: 0, res90Closed: 0, closed90: 0,
+        realPortal: true,
+        ...over,
+    };
+}
+
+describe("open at end + avg resolution days (90d raised)", () => {
+    beforeEach(() => {
+        setActiveRows([
+            // Dwellant: 10 closed, 90d avg 4 days → weight 40; open at end 120.
+            row({ agent: "Encore", opco: "Encore", closed: 10, resClosed: 60, res90Closed: 40, closed90: 10, openEnd: 120 }),
+            // Dwellant: 30 closed, 90d avg 2 days → weight 60; open at end 80.
+            row({ agent: "Premier Estates", opco: "Premier", closed: 30, resClosed: 90, res90Closed: 60, closed90: 30, openEnd: 80 }),
+            // R&R: no 90d figure, so it must not dilute the average; open at end 1000.
+            row({ agent: "Rendall & Rittner", opco: "R&R", source: SOURCE_TOTAL, closed: 100, resClosed: 500, openEnd: 1000 }),
+        ]);
+    });
+
+    it("weights the 90d figure by closed cases, ignoring sources without it", () => {
+        // (40 + 60) / (10 + 30) = 2.5 — R&R's 100 closed are left out.
+        expect(summary(EMPTY_FILTERS).get(6)).toBeCloseTo(2.5);
+        // The all-cases average still includes R&R: (60 + 90 + 500) / 140.
+        expect(summary(EMPTY_FILTERS).get(1)).toBeCloseTo(650 / 140);
+    });
+
+    it("is blank for R&R alone", () => {
+        expect(summary({ ...EMPTY_FILTERS, opco: "R&R" }).get(6)).toBeNull();
+    });
+
+    it("sums cases open at end of period", () => {
+        const pt = flowTrend(EMPTY_FILTERS, "openEnd").find((p) => p.date.startsWith("2026-11"));
+        expect(pt?.value).toBe(1200);
+    });
+});
