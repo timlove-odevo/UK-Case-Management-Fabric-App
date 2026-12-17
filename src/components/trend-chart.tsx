@@ -599,14 +599,79 @@ export interface BreakdownMetricPicker {
  */
 let pendingPickerOpen: string | null = null;
 
-/** Open a native select's option list; falls back to focusing it where unsupported. */
-function openPicker(el: HTMLSelectElement) {
-    try {
-        el.focus();
-        el.showPicker();
-    } catch {
-        // showPicker needs a recent browser and the click's user activation.
-    }
+/**
+ * Active breakdown pill with its own figure menu. A custom menu rather than a native
+ * <select>, because browsers refuse to open a select programmatically inside a
+ * cross-origin iframe — which is how the Fabric portal hosts the app.
+ */
+function MetricPill({ label, className, metric }: { label: string; className: string; metric: BreakdownMetricPicker }) {
+    const [open, setOpen] = useState(() => {
+        const pending = pendingPickerOpen === label;
+        if (pending) pendingPickerOpen = null;
+        return pending;
+    });
+    const rootRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (!open) return;
+        const onDown = (e: PointerEvent) => {
+            if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+        };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape") setOpen(false);
+        };
+        document.addEventListener("pointerdown", onDown);
+        document.addEventListener("keydown", onKey);
+        return () => {
+            document.removeEventListener("pointerdown", onDown);
+            document.removeEventListener("keydown", onKey);
+        };
+    }, [open]);
+
+    const current = metric.options.find((m) => m.key === metric.value)?.label ?? metric.value;
+    return (
+        <div ref={rootRef} className="relative">
+            <button
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded={open}
+                aria-label={`Figure to show ${label.toLowerCase()}: ${current}`}
+                className={cn(className, "flex items-center gap-xs")}
+                onClick={() => setOpen((o) => !o)}
+            >
+                <span>{label} ·</span>
+                <span className="font-semibold">{current}</span>
+                <ChevronDown className={cn("icon-size-100 transition-transform", open && "rotate-180")} />
+            </button>
+            {open ? (
+                <ul
+                    role="listbox"
+                    className="absolute right-0 top-full z-50 mt-xs min-w-full overflow-hidden rounded-lg border border-border bg-popover py-xs text-popover-foreground shadow-md"
+                >
+                    {metric.options.map((m) => {
+                        const selected = m.key === metric.value;
+                        return (
+                            <li key={m.key} role="option" aria-selected={selected}>
+                                <button
+                                    type="button"
+                                    className={cn(
+                                        "w-full whitespace-nowrap px-m py-xs text-left text-100 hover:bg-accent focus:bg-accent focus:outline-none",
+                                        selected && "font-semibold text-primary",
+                                    )}
+                                    onClick={() => {
+                                        metric.onChange(m.key);
+                                        setOpen(false);
+                                    }}
+                                >
+                                    {m.label}
+                                </button>
+                            </li>
+                        );
+                    })}
+                </ul>
+            ) : null}
+        </div>
+    );
 }
 
 /**
@@ -637,33 +702,7 @@ export function SplitToggle({
                 const active = value === o.key;
                 const picks = metric && o.key !== "combined";
                 if (active && picks) {
-                    return (
-                        <label
-                            key={o.key}
-                            className={cn(btn(true), "relative flex cursor-pointer items-center gap-xs pr-s")}
-                        >
-                            <span>{o.label} ·</span>
-                            <select
-                                ref={(el) => {
-                                    if (el && pendingPickerOpen === o.key) {
-                                        pendingPickerOpen = null;
-                                        requestAnimationFrame(() => openPicker(el));
-                                    }
-                                }}
-                                aria-label={`Figure to show ${o.label.toLowerCase()}`}
-                                value={metric.value}
-                                onChange={(e) => metric.onChange(e.target.value)}
-                                className="cursor-pointer appearance-none bg-transparent pr-[14px] font-semibold focus:outline-none [&>option]:bg-popover [&>option]:text-popover-foreground"
-                            >
-                                {metric.options.map((m) => (
-                                    <option key={m.key} value={m.key}>
-                                        {m.label}
-                                    </option>
-                                ))}
-                            </select>
-                            <ChevronDown className="pointer-events-none absolute right-s icon-size-100" />
-                        </label>
-                    );
+                    return <MetricPill key={o.key} label={o.label} className={btn(true)} metric={metric} />;
                 }
                 return (
                     <button
@@ -673,7 +712,7 @@ export function SplitToggle({
                         className={cn(btn(active), picks && "flex items-center gap-xxs")}
                         onClick={() => {
                             // Picking a breakdown opens its figure dropdown straight away.
-                            if (picks) pendingPickerOpen = o.key;
+                            if (picks) pendingPickerOpen = o.label;
                             onChange(o.key);
                         }}
                     >
