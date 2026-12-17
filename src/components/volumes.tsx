@@ -7,7 +7,9 @@
 //      reopened, open at end — each with its change on the month before.
 //   2. Monthly volumes: opened / closed / reopened as grouped bars, with the
 //      open-at-end backlog as a line on its own right-hand axis. Clicking a
-//      month selects it for the whole dashboard.
+//      month selects it for the whole dashboard. Like the KPI trend it can be
+//      broken down by OpCo / managing agent / source: it then shows one line
+//      per element for a single figure, picked in the active pill's dropdown.
 //   3. Backlog bridge: a waterfall from open at start to open at end for the
 //      selected month (+ opened, + reopened, − closed). Any difference the source data
 //      doesn't explain that way is shown as "Other movements" rather than hidden.
@@ -23,7 +25,9 @@ import type { VisualizationSpec } from "@microsoft/fabric-visuals";
 import type { DataTable, InteractionEvent } from "@microsoft/fabric-visuals-core";
 import { cn, formatMonth } from "@/lib/utils";
 import type { VolumePoint } from "@/snapshot/selectors";
+import type { SeriesPoint } from "@/queries/case-management";
 import { Card, CardTitle, Skeleton, EmptyState, ErrorState } from "@/components/ui";
+import { SplitToggle, TrendChart } from "@/components/trend-chart";
 
 /** Series colours — fixed hues that read in both light and dark themes. */
 const COLOR = {
@@ -34,7 +38,7 @@ const COLOR = {
     other: "#94a3b8", // slate
 } as const;
 
-type VolumeKey = "openStart" | "opened" | "closed" | "reopened" | "openEnd";
+export type VolumeKey = "openStart" | "opened" | "closed" | "reopened" | "openEnd";
 
 /**
  * How a rise reads for each tile: for the backlog fewer is better, for closed
@@ -62,30 +66,88 @@ function toYearMonth(v: unknown): string | null {
     return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
+/** Figures that can be broken down, in picker order. */
+export const VOLUME_BREAKDOWN_METRICS: { key: VolumeKey; label: string }[] = [
+    { key: "opened", label: "Opened" },
+    { key: "closed", label: "Closed" },
+    { key: "reopened", label: "Reopened" },
+    { key: "openEnd", label: "Open at end" },
+    { key: "openStart", label: "Open at start" },
+];
+
+/**
+ * Breakdown state for the monthly volumes chart, as on the KPI trend: Combined
+ * shows all the figures together; By OpCo / managing agent / source shows one
+ * line per element for a single figure, chosen in the active pill's dropdown.
+ */
+export interface VolumeBreakdown {
+    options: { key: string; label: string }[];
+    mode: string;
+    onMode: (key: string) => void;
+    metric: VolumeKey;
+    onMetric: (key: VolumeKey) => void;
+    /** Per-element series for `metric` (when a breakdown mode is active). */
+    series: { label: string; points: SeriesPoint[] }[] | undefined;
+    isLoading: boolean;
+    error: Error | undefined;
+}
+
 interface VolumesProps {
     /** 12 months ending at the selected month, plus the month before (oldest first). */
     points: VolumePoint[] | undefined;
     selectedMonth: string | null;
     onSelectMonth: (month: string) => void;
+    breakdown?: VolumeBreakdown;
     isLoading: boolean;
     error: Error | undefined;
 }
 
-export function VolumeOverview({ points, selectedMonth, onSelectMonth, isLoading, error }: VolumesProps) {
+export function VolumeOverview({ points, selectedMonth, onSelectMonth, breakdown, isLoading, error }: VolumesProps) {
     if (error) return <ErrorState error={error} />;
     const cur = points?.length ? points[points.length - 1] : undefined;
     const prev = points && points.length > 1 ? points[points.length - 2] : undefined;
+    const split = breakdown && breakdown.mode !== "combined" ? breakdown : null;
+    const splitLabel = split ? VOLUME_BREAKDOWN_METRICS.find((m) => m.key === split.metric)?.label ?? "" : "";
+    // "By OpCo" → "by OpCo" (only the first letter, so OpCo keeps its capitals).
+    const splitNoun = split
+        ? (split.options.find((o) => o.key === split.mode)?.label ?? "").replace(/^B/, "b")
+        : "";
     return (
         <>
             <VolumeTiles cur={cur} prev={prev} isLoading={isLoading || !points} />
             <div className="grid grid-cols-1 gap-xl xl:grid-cols-3">
                 <div className="xl:col-span-2">
-                    <VolumeTrendChart
-                        points={points?.slice(1)}
-                        selectedMonth={selectedMonth}
-                        onSelectMonth={onSelectMonth}
-                        isLoading={isLoading || !points}
-                    />
+                    {split ? (
+                        <TrendChart
+                            heading={`Monthly volumes · ${splitLabel} ${splitNoun}`}
+                            title={splitLabel}
+                            valueFormat="#,0"
+                            points={[]}
+                            breakdownSeries={split.series}
+                            breakdownOptions={split.options}
+                            breakdownMode={split.mode}
+                            onBreakdownMode={split.onMode}
+                            breakdownMetric={{
+                                options: VOLUME_BREAKDOWN_METRICS,
+                                value: split.metric,
+                                onChange: (k) => split.onMetric(k as VolumeKey),
+                            }}
+                            selectedMonth={selectedMonth}
+                            onSelectMonth={(m) => {
+                                if (m) onSelectMonth(m);
+                            }}
+                            isLoading={split.isLoading || !split.series}
+                            error={split.error}
+                        />
+                    ) : (
+                        <VolumeTrendChart
+                            points={points?.slice(1)}
+                            selectedMonth={selectedMonth}
+                            onSelectMonth={onSelectMonth}
+                            breakdown={breakdown}
+                            isLoading={isLoading || !points}
+                        />
+                    )}
                 </div>
                 <BacklogBridge point={cur} isLoading={isLoading || !points} />
             </div>
@@ -177,11 +239,13 @@ function VolumeTrendChart({
     points,
     selectedMonth,
     onSelectMonth,
+    breakdown,
     isLoading,
 }: {
     points: VolumePoint[] | undefined;
     selectedMonth: string | null;
     onSelectMonth: (month: string) => void;
+    breakdown?: VolumeBreakdown;
     isLoading: boolean;
 }) {
     const theme = useCssTheme();
@@ -297,12 +361,26 @@ function VolumeTrendChart({
 
     return (
         <Card className="min-h-[400px]">
-            <CardTitle
-                title="Monthly volumes"
-                subtitle={`Cases in and out each month, with the backlog left open${
-                    selectedMonth ? ` · ${formatMonth(selectedMonth)} — click a month to change` : ""
-                }`}
-            />
+            <div className="flex items-start justify-between gap-m">
+                <CardTitle
+                    title="Monthly volumes"
+                    subtitle={`Cases in and out each month, with the backlog left open${
+                        selectedMonth ? ` · ${formatMonth(selectedMonth)} — click a month to change` : ""
+                    }`}
+                />
+                {breakdown && breakdown.options.length > 1 ? (
+                    <SplitToggle
+                        options={breakdown.options}
+                        value={breakdown.mode}
+                        onChange={breakdown.onMode}
+                        metric={{
+                            options: VOLUME_BREAKDOWN_METRICS,
+                            value: breakdown.metric,
+                            onChange: (k) => breakdown.onMetric(k as VolumeKey),
+                        }}
+                    />
+                ) : null}
+            </div>
             <div className="mb-m flex flex-wrap items-center gap-l text-200 text-muted-foreground">
                 {legend.map(([label, color, kind]) => (
                     <span key={label} className="flex items-center gap-xs">

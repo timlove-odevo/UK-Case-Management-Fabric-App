@@ -14,6 +14,7 @@
 //-----------------------------------------------------------------------
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { VegaVisual, useCssTheme } from "@microsoft/fabric-visuals";
 import type { VisualizationSpec, VegaVisualHandle } from "@microsoft/fabric-visuals";
 import type { DataTable, InteractionEvent } from "@microsoft/fabric-visuals-core";
@@ -101,6 +102,10 @@ interface TrendChartProps {
     breakdownMode?: string;
     /** Handler when the breakdown mode changes (absent → toggle hidden). */
     onBreakdownMode?: (key: string) => void;
+    /** Optional figure picker inside the active breakdown pill (see SplitToggle). */
+    breakdownMetric?: BreakdownMetricPicker;
+    /** Full card heading, replacing the default "Monthly trend · {title}". */
+    heading?: string;
     /** Currently filtered month (report_start_date ISO), or null. */
     selectedMonth: string | null;
     onSelectMonth: (month: string | null) => void;
@@ -121,6 +126,8 @@ export function TrendChart({
     breakdownOptions,
     breakdownMode,
     onBreakdownMode,
+    breakdownMetric,
+    heading,
     selectedMonth,
     onSelectMonth,
     isLoading,
@@ -431,12 +438,13 @@ export function TrendChart({
     return (
         <Card className="min-h-[360px]">
             <div className="flex items-start justify-between gap-m">
-                <CardTitle title={`Monthly trend · ${title}`} subtitle={subtitle || undefined} />
+                <CardTitle title={heading ?? `Monthly trend · ${title}`} subtitle={subtitle || undefined} />
                 {breakdownOptions && breakdownOptions.length > 1 && onBreakdownMode ? (
                     <SplitToggle
                         options={breakdownOptions}
                         value={breakdownMode ?? "combined"}
                         onChange={onBreakdownMode}
+                        metric={breakdownMetric}
                     />
                 ) : null}
             </div>
@@ -577,15 +585,29 @@ function HoverTooltip({
     );
 }
 
-/** Segmented control: combined aggregate line vs. one line per breakdown element. */
-function SplitToggle({
+/** Optional "which figure" picker shown inside the active breakdown pill. */
+export interface BreakdownMetricPicker {
+    options: { key: string; label: string }[];
+    value: string;
+    onChange: (key: string) => void;
+}
+
+/**
+ * Segmented control: combined aggregate line vs. one line per breakdown element.
+ * With `metric`, the active breakdown pill (anything but "combined") doubles as a
+ * dropdown of the figure being broken down, e.g. "By source · Opened ▾"; the
+ * other breakdown pills show a chevron to hint at it.
+ */
+export function SplitToggle({
     options,
     value,
     onChange,
+    metric,
 }: {
     options: { key: string; label: string }[];
     value: string;
     onChange: (key: string) => void;
+    metric?: BreakdownMetricPicker;
 }) {
     const btn = (active: boolean) =>
         cn(
@@ -594,17 +616,45 @@ function SplitToggle({
         );
     return (
         <div className="flex shrink-0 gap-xs rounded-xl border border-border bg-card p-xs">
-            {options.map((o) => (
-                <button
-                    key={o.key}
-                    type="button"
-                    aria-pressed={value === o.key}
-                    className={btn(value === o.key)}
-                    onClick={() => onChange(o.key)}
-                >
-                    {o.label}
-                </button>
-            ))}
+            {options.map((o) => {
+                const active = value === o.key;
+                const picks = metric && o.key !== "combined";
+                if (active && picks) {
+                    return (
+                        <label
+                            key={o.key}
+                            className={cn(btn(true), "relative flex cursor-pointer items-center gap-xs pr-s")}
+                        >
+                            <span>{o.label} ·</span>
+                            <select
+                                aria-label={`Figure to show ${o.label.toLowerCase()}`}
+                                value={metric.value}
+                                onChange={(e) => metric.onChange(e.target.value)}
+                                className="cursor-pointer appearance-none bg-transparent pr-[14px] font-semibold focus:outline-none [&>option]:bg-popover [&>option]:text-popover-foreground"
+                            >
+                                {metric.options.map((m) => (
+                                    <option key={m.key} value={m.key}>
+                                        {m.label}
+                                    </option>
+                                ))}
+                            </select>
+                            <ChevronDown className="pointer-events-none absolute right-s icon-size-100" />
+                        </label>
+                    );
+                }
+                return (
+                    <button
+                        key={o.key}
+                        type="button"
+                        aria-pressed={active}
+                        className={cn(btn(active), picks && "flex items-center gap-xxs")}
+                        onClick={() => onChange(o.key)}
+                    >
+                        {o.label}
+                        {picks ? <ChevronDown className="icon-size-100 opacity-60" /> : null}
+                    </button>
+                );
+            })}
         </div>
     );
 }

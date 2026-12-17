@@ -55,7 +55,7 @@ import type {
 import { FilterBar } from "@/components/filter-bar";
 import { KpiCards } from "@/components/kpi-cards";
 import { TrendChart } from "@/components/trend-chart";
-import { VolumeOverview } from "@/components/volumes";
+import { VolumeOverview, type VolumeBreakdown, type VolumeKey } from "@/components/volumes";
 import { Scorecard } from "@/components/scorecard";
 import { AiStatsBody } from "@/components/ai-stats";
 import { DataSourceBar } from "@/components/data-source-bar";
@@ -137,6 +137,8 @@ export function Dashboard() {
     const [filters, setFilters] = useState<Filters>(q.EMPTY_FILTERS);
     const [metric, setMetric] = useState<TrendMetric>({ kind: "kpi", kpiId: 1 });
     const [breakdownMode, setBreakdownMode] = useState<"combined" | "entity" | "source">("combined");
+    const [volMode, setVolMode] = useState<"combined" | "entity" | "source">("combined");
+    const [volMetric, setVolMetric] = useState<VolumeKey>("opened");
     const [tab, setTab] = useState<TabId>("data");
     const [aiLoading, setAiLoading] = useState(false);
     const [resMode, setResMode] = useState<ResMode>("all");
@@ -243,7 +245,9 @@ export function Dashboard() {
     useEffect(() => {
         if (breakdownMode === "entity" && !entityAvailable) setBreakdownMode("combined");
         if (breakdownMode === "source" && !sourceAvailable) setBreakdownMode("combined");
-    }, [breakdownMode, entityAvailable, sourceAvailable]);
+        if (volMode === "entity" && !entityAvailable) setVolMode("combined");
+        if (volMode === "source" && !sourceAvailable) setVolMode("combined");
+    }, [breakdownMode, volMode, entityAvailable, sourceAvailable]);
     const entityActive = breakdownMode === "entity" && entityAvailable;
     const sourceActive = breakdownMode === "source" && sourceAvailable;
     const breakdownOptions = useMemo(
@@ -254,6 +258,23 @@ export function Dashboard() {
         ],
         [entityAvailable, sourceAvailable, breakdownNoun],
     );
+
+    // Ticket volumes chart: its own breakdown mode, plus the figure being broken down.
+    const volEntityActive = tab === "volumes" && volMode === "entity" && entityAvailable;
+    const volSourceActive = tab === "volumes" && volMode === "source" && sourceAvailable;
+    const volEntity = useFlowTrendBreakdown(volEntityActive ? filters : null, volMetric);
+    const volSource = useFlowTrendBreakdownBySource(volSourceActive ? filters : null, volMetric);
+    const volSplit = volSourceActive ? volSource : volEntity;
+    const volBreakdown: VolumeBreakdown = {
+        options: breakdownOptions,
+        mode: volEntityActive || volSourceActive ? volMode : "combined",
+        onMode: (k) => setVolMode(k as "combined" | "entity" | "source"),
+        metric: volMetric,
+        onMetric: setVolMetric,
+        series: volEntityActive || volSourceActive ? volSplit.data : undefined,
+        isLoading: volSplit.isLoading,
+        error: volSplit.error,
+    };
 
     const trendBreakdown = useResSwap(useTrendBreakdown(entityActive ? filters : null), res90, swapBreakdown);
     const flowBreakdown = useFlowTrendBreakdown(entityActive && selectedFlowKey ? filters : null, selectedFlowKey);
@@ -694,6 +715,7 @@ export function Dashboard() {
                     points={volumeTrend.data}
                     selectedMonth={filters.month}
                     onSelectMonth={(month) => setFilters((f) => ({ ...f, month }))}
+                    breakdown={volBreakdown}
                     isLoading={volumeTrend.isLoading}
                     error={volumeTrend.error}
                 />
