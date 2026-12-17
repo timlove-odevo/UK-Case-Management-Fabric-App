@@ -35,6 +35,9 @@ import { Card, Skeleton, EmptyState, ErrorState } from "@/components/ui";
 const fmtPct = (v: number | null): string => (v == null ? "—" : `${(v * 100).toFixed(1)}%`);
 const reviewed = (c: AiCell): number => c.accepted + c.edited + c.rejected;
 
+/** Cards shown together under the "Accepted" header, with their shorter in-group labels. */
+const ACCEPTED_GROUP: Partial<Record<AiMetricId, string>> = { accepted: "As-is", edited: "With edits" };
+
 interface AiStatsBodyProps {
     filters: Filters;
     onFilters: (f: Filters) => void;
@@ -101,20 +104,43 @@ export function AiStatsBody({ filters, onFilters, restricted, onRefreshReady, on
 
     return (
         <>
-            <div className="grid grid-cols-1 gap-l sm:grid-cols-2 xl:grid-cols-4">
-                {AI_METRICS.map((m) => (
-                    <AiCard
-                        key={m.id}
-                        meta={m}
-                        value={aiMetricValue(total, m.id)}
-                        series={aiTrendSeries(model, scope, m.id)
-                            .filter((p) => p.date <= anchor && p.value != null)
-                            .map((p) => p.value as number)}
-                        yoy={aiYoy(model, scope, m.id, anchor)}
-                        selected={m.id === metricId}
-                        onSelect={() => setMetricId(m.id)}
-                    />
-                ))}
+            {/* Accepted (as-is) and Accepted With Edits sit together in one bordered
+                group under an "Accepted" header; dense flow keeps Rejected beside the
+                rate card when the group drops to its own row on medium screens. */}
+            <div className="grid grid-flow-dense grid-cols-1 gap-l sm:grid-cols-2 xl:grid-cols-4">
+                {AI_METRICS.filter((m) => !ACCEPTED_GROUP[m.id]).map((m, i) => {
+                    const card = (meta: AiMetricMeta) => (
+                        <AiCard
+                            key={meta.id}
+                            meta={meta}
+                            label={ACCEPTED_GROUP[meta.id]}
+                            value={aiMetricValue(total, meta.id)}
+                            series={aiTrendSeries(model, scope, meta.id)
+                                .filter((p) => p.date <= anchor && p.value != null)
+                                .map((p) => p.value as number)}
+                            yoy={aiYoy(model, scope, meta.id, anchor)}
+                            selected={meta.id === metricId}
+                            onSelect={() => setMetricId(meta.id)}
+                        />
+                    );
+                    if (i !== 0) return card(m);
+                    // The group goes straight after the first card (Suggestion Rate).
+                    return [
+                        card(m),
+                        <section
+                            key="accepted-group"
+                            aria-label="Accepted"
+                            className="flex flex-col gap-s rounded-[28px] border border-border bg-muted/40 p-s sm:col-span-2"
+                        >
+                            <h3 className="px-s pt-xs text-200 font-semibold uppercase tracking-wide text-muted-foreground">
+                                Accepted
+                            </h3>
+                            <div className="grid grid-cols-1 gap-s sm:grid-cols-2">
+                                {AI_METRICS.filter((g) => ACCEPTED_GROUP[g.id]).map(card)}
+                            </div>
+                        </section>,
+                    ];
+                })}
             </div>
 
             <TrendChart
@@ -240,6 +266,7 @@ function AiYoyIndicator({ delta, meta }: { delta: number | null; meta: AiMetricM
 /** Metric card, styled to match the Ticket KPI cards (accent rail + pill + value + trend). */
 function AiCard({
     meta,
+    label,
     value,
     series,
     yoy,
@@ -247,6 +274,8 @@ function AiCard({
     onSelect,
 }: {
     meta: AiMetricMeta;
+    /** Card heading when it differs from the metric name (e.g. inside the Accepted group). */
+    label?: string;
     value: number | null;
     series: number[];
     yoy: number | null;
@@ -272,7 +301,7 @@ function AiCard({
 
             <div className="flex items-start justify-between gap-s">
                 <span className="min-w-0 truncate text-200 font-medium leading-200 text-muted-foreground">
-                    {meta.name}
+                    {label ?? meta.name}
                 </span>
             </div>
 
