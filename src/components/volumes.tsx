@@ -468,12 +468,12 @@ function BacklogBridge({ point, isLoading }: { point: VolumePoint | undefined; i
                         style={{ height: 280 }}
                         capabilities={{ disableDynamicAxisLabelOverlap: true, motion: "none" }}
                     />
-                    <p className="mt-m border-t border-border pt-s text-100 leading-200 text-muted-foreground">
-                        Reopened cases go back into the open backlog, so open at end = open at start + opened + reopened − closed.
-                        {hasOther
-                            ? " Other movements: the part of the change the source figures don't explain that way."
-                            : ""}
-                    </p>
+                    {hasOther ? (
+                        <p className="mt-m border-t border-border pt-s text-100 leading-200 text-muted-foreground">
+                            Other movements: the part of the change the source figures don't explain as opened +
+                            reopened − closed.
+                        </p>
+                    ) : null}
                 </>
             )}
         </Card>
