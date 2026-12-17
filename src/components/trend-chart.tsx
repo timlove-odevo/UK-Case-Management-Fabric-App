@@ -593,6 +593,23 @@ export interface BreakdownMetricPicker {
 }
 
 /**
+ * Breakdown pill whose figure dropdown should open as soon as it renders. Kept at
+ * module level because choosing a breakdown can swap the whole chart (e.g. the
+ * volumes bars → breakdown lines), remounting the toggle and losing local state.
+ */
+let pendingPickerOpen: string | null = null;
+
+/** Open a native select's option list; falls back to focusing it where unsupported. */
+function openPicker(el: HTMLSelectElement) {
+    try {
+        el.focus();
+        el.showPicker();
+    } catch {
+        // showPicker needs a recent browser and the click's user activation.
+    }
+}
+
+/**
  * Segmented control: combined aggregate line vs. one line per breakdown element.
  * With `metric`, the active breakdown pill (anything but "combined") doubles as a
  * dropdown of the figure being broken down, e.g. "By source · Opened ▾"; the
@@ -627,6 +644,12 @@ export function SplitToggle({
                         >
                             <span>{o.label} ·</span>
                             <select
+                                ref={(el) => {
+                                    if (el && pendingPickerOpen === o.key) {
+                                        pendingPickerOpen = null;
+                                        requestAnimationFrame(() => openPicker(el));
+                                    }
+                                }}
                                 aria-label={`Figure to show ${o.label.toLowerCase()}`}
                                 value={metric.value}
                                 onChange={(e) => metric.onChange(e.target.value)}
@@ -648,7 +671,11 @@ export function SplitToggle({
                         type="button"
                         aria-pressed={active}
                         className={cn(btn(active), picks && "flex items-center gap-xxs")}
-                        onClick={() => onChange(o.key)}
+                        onClick={() => {
+                            // Picking a breakdown opens its figure dropdown straight away.
+                            if (picks) pendingPickerOpen = o.key;
+                            onChange(o.key);
+                        }}
                     >
                         {o.label}
                         {picks ? <ChevronDown className="icon-size-100 opacity-60" /> : null}
