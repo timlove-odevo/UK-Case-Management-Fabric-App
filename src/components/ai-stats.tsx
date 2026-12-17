@@ -104,8 +104,8 @@ export function AiStatsBody({ filters, onFilters, restricted, onRefreshReady, on
 
     return (
         <>
-            {/* Accepted (as-is) and Accepted With Edits sit together in one bordered
-                group under an "Accepted" header; dense flow keeps Rejected beside the
+            {/* Accepted (as-is) and Accepted With Edits sit together in one outlined
+                group labelled "Accepted"; dense flow keeps Rejected beside the
                 rate card when the group drops to its own row on medium screens. */}
             <div className="grid grid-flow-dense grid-cols-1 gap-l sm:grid-cols-2 xl:grid-cols-4">
                 {AI_METRICS.filter((m) => !ACCEPTED_GROUP[m.id]).map((m, i) => {
@@ -127,17 +127,17 @@ export function AiStatsBody({ filters, onFilters, restricted, onRefreshReady, on
                     // The group goes straight after the first card (Suggestion Rate).
                     return [
                         card(m),
+                        // Same treatment as the Dwellant Compliance PME pair: a light dashed
+                        // outline with the group name as a tab on the border (adds no height).
                         <section
                             key="accepted-group"
                             aria-label="Accepted"
-                            className="flex flex-col gap-s rounded-[28px] border border-border bg-muted/40 p-s sm:col-span-2"
+                            className="relative grid grid-cols-1 gap-s rounded-[28px] border border-dashed border-primary/40 bg-primary/[0.03] p-xs pt-m sm:col-span-2 sm:grid-cols-2"
                         >
-                            <h3 className="px-s pt-xs text-200 font-semibold uppercase tracking-wide text-muted-foreground">
+                            <span className="absolute -top-[9px] left-l rounded-full bg-background px-s text-100 font-semibold uppercase tracking-wide text-primary">
                                 Accepted
-                            </h3>
-                            <div className="grid grid-cols-1 gap-s sm:grid-cols-2">
-                                {AI_METRICS.filter((g) => ACCEPTED_GROUP[g.id]).map(card)}
-                            </div>
+                            </span>
+                            {AI_METRICS.filter((g) => ACCEPTED_GROUP[g.id]).map(card)}
                         </section>,
                     ];
                 })}
