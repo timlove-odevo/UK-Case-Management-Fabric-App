@@ -654,10 +654,12 @@ function MetricPill({ label, className, metric }: { label: string; className: st
                             <li key={m.key} role="option" aria-selected={selected}>
                                 <button
                                     type="button"
-                                    className={cn(
-                                        "w-full whitespace-nowrap px-m py-xs text-left text-100 hover:bg-accent focus:bg-accent focus:outline-none",
-                                        selected && "font-semibold text-primary",
-                                    )}
+                                    // Inherit the pill's font size for every item (no text-*
+                                    // size class: tailwind-merge would drop it beside a colour).
+                                    className={[
+                                        "w-full whitespace-nowrap px-m py-xs text-left hover:bg-accent focus:bg-accent focus:outline-none",
+                                        selected ? "font-semibold text-primary" : "font-medium",
+                                    ].join(" ")}
                                     onClick={() => {
                                         metric.onChange(m.key);
                                         setOpen(false);
